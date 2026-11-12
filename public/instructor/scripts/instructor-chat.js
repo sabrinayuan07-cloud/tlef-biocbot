@@ -773,7 +773,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!sessions.length) {
             const empty = document.createElement('div');
             empty.className = 'super-course-history-empty';
-            empty.textContent = 'No saved Super Chat sessions yet.';
+            empty.textContent = 'No saved Super Course sessions yet.';
             historyList.appendChild(empty);
             return;
         }
@@ -853,12 +853,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             loadChatData(chatData);
             markActiveHistorySession(sessionId);
             if (typeof showNotification === 'function') {
-                showNotification('Super Chat session loaded', 'success');
+                showNotification('Super Course session loaded', 'success');
             }
         } catch (error) {
             console.error('Error loading instructor Super Chat session:', error);
             if (typeof showNotification === 'function') {
-                showNotification('Unable to load that Super Chat session', 'error');
+                showNotification('Unable to load that Super Course session', 'error');
             }
         }
     }
@@ -866,7 +866,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function deleteHistorySession(sessionId) {
         if (!sessionId) return;
         // Design-system confirm dialog (#759) instead of the native browser one.
-        if (!(await confirmDialog('Delete this Super Chat session?', { title: 'Delete this session?', confirmLabel: 'Delete', danger: true }))) return;
+        if (!(await confirmDialog('Delete this Super Course session?', { title: 'Delete this session?', confirmLabel: 'Delete', danger: true }))) return;
 
         try {
             const response = await fetch(`/api/instructor/chat/sessions/${encodeURIComponent(sessionId)}`, {
@@ -886,7 +886,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch (error) {
             console.error('Error deleting instructor Super Chat session:', error);
             if (typeof showNotification === 'function') {
-                showNotification('Unable to delete that Super Chat session', 'error');
+                showNotification('Unable to delete that Super Course session', 'error');
             }
         }
     }
