@@ -625,13 +625,13 @@ function createUnitElement(unitName, unitData, isExpanded = false, canDelete = t
             </div>
             <div class="header-actions">
                 <div class="unit-order-controls">
-                    <button class="unit-move-btn" type="button" id="unit-move-up-${unitId}"
+                    <button class="unit-move-btn tooltip" type="button" id="unit-move-up-${unitId}"
                             onclick="event.stopPropagation(); moveUnit('${unitName}', 'up')"
-                            title="Move up"
+                            data-tooltip="Move unit up"
                             ${unitIndex === 0 ? 'disabled' : ''}><span aria-hidden="true">↑</span>${ctx('Move Up')}</button>
-                    <button class="unit-move-btn" type="button" id="unit-move-down-${unitId}"
+                    <button class="unit-move-btn tooltip" type="button" id="unit-move-down-${unitId}"
                             onclick="event.stopPropagation(); moveUnit('${unitName}', 'down')"
-                            title="Move down"
+                            data-tooltip="Move unit down"
                             ${unitIndex === unitCount - 1 ? 'disabled' : ''}><span aria-hidden="true">↓</span>${ctx('Move Down')}</button>
                 </div>
                 <div class="publish-toggle">
