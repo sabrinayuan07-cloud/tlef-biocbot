@@ -635,8 +635,8 @@ test.describe('Instructor home dashboard', () => {
         await page.locator('#topic-unit-save-btn').click();
         await expect(page.locator('#topic-unit-assignment-modal')).not.toHaveClass(/show/);
 
-        page.once('dialog', (dialog) => dialog.accept());
         await page.locator('.topic-chip-remove').first().click();
+        await page.locator('#confirm-dialog-confirm').click();
         await expect(page.locator('.notification.success', { hasText: 'Removed topic' })).toBeVisible();
 
         // Normalize the starting state and fire the inline handler in the
