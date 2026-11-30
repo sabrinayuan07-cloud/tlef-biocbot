@@ -239,10 +239,9 @@ test.describe('Student Hub UI', () => {
             storedCourseId: HUB_COURSE_ID,
         });
 
-        page.on('dialog', (dialog) => dialog.accept().catch(() => {}));
-
         const activeCard = studentCard(page, HUB_ACTIVE_STUDENT.displayName);
         await activeCard.getByRole('button', { name: 'Promote to TA' }).click();
+        await page.locator('#confirm-dialog-confirm').click();
 
         await expect(page.locator('.notification.success')).toContainText(
             `Successfully promoted ${HUB_ACTIVE_STUDENT.displayName} to TA`,

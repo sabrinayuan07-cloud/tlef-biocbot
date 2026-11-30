@@ -773,6 +773,7 @@ test.describe('instructor onboarding', () => {
         await page.locator('#assessment-questions-onboarding .question-item', { hasText: QUESTIONS.trueFalse.text })
             .locator('.delete-question-btn')
             .click();
+        await page.locator('#confirm-dialog-confirm').click();
         await expect(page.locator('#assessment-questions-onboarding')).not.toContainText(QUESTIONS.trueFalse.text);
         await expect(page.locator('#assessment-questions-onboarding')).toContainText(QUESTIONS.shortAnswer.text);
 
