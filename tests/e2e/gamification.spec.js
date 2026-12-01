@@ -2,8 +2,10 @@
 /**
  * Gamification end to end, on a server running it (BIOCBOT_GAMIFICATION=1):
  * an instructor turns it on for their course and publishes a badge with the
- * rule builder, a TA sees the rules read-only, the student's chat earns the
- * badge, the chat page's toast says so, and the Achievements page shows it.
+ * rule builder (limited to the course's one unit), a TA sees the rules
+ * read-only, the student's chat earns the badge, the chat page's toast says
+ * so, the Achievements page shows it in the student's own words, and the
+ * instructor sees how many students earned it.
  *
  * It skips on a server without gamification (CI's today). Locally:
  *   BIOCBOT_GAMIFICATION=1 TLEF_BIOCBOT_PORT=8052 AGENT_CHAT_MODES= \
@@ -53,11 +55,19 @@ test.describe('Gamification', () => {
             await expect(page.locator('#gamification-switch-state')).toHaveText(/^On:/);
             await expect(toggle).toBeFocused();
 
+            // A course with no rules opens the builder.
+            await expect(page.getByRole('button', { name: 'Build a rule' })).toHaveAttribute('aria-expanded', 'true');
             await page.getByRole('button', { name: 'First time', exact: true }).click();
             await expect(page.getByLabel('Badge name')).toBeFocused();
             await page.getByLabel('Badge name').fill('First chat');
-            await page.getByLabel('Action').selectOption('chat.session.started');
-            await expect(page.locator('.ubc-g-sentence')).toHaveText('Award First chat the first time a student chats with BiocBot about a unit.');
+            await page.getByLabel('Action', { exact: true }).selectOption('chat.session.started');
+
+            // Only for the course's own units: its published lectures.
+            await page.getByRole('button', { name: 'Add a condition' }).click();
+            await expect(page.getByLabel('Property, condition 1')).toBeFocused();
+            await expect(page.getByLabel('Value, condition 1').locator('option')).toHaveText([GAMI_UNIT]);
+            // What students will read, in their own words.
+            await expect(page.locator('.ubc-g-student')).toContainText(`Chat with BiocBot about a unit (unit: ${GAMI_UNIT}) for the first time.`);
 
             await page.getByRole('button', { name: 'Preview on past activity' }).click();
             await expect(page.locator('[data-feedback]')).toContainText('Preview on past activity');
@@ -66,6 +76,7 @@ test.describe('Gamification', () => {
             await expect(page.locator('[data-feedback]')).toContainText('Published: Award First chat');
             await expect(page.getByRole('heading', { name: 'First chat', level: 3 })).toBeVisible();
             await expect(page.getByRole('button', { name: /^Remove ?: Award First chat/ })).toBeVisible();
+            await expect(page.locator('.ubc-g-rule')).toContainText('No students have activity yet.');
         });
     });
 
@@ -78,7 +89,7 @@ test.describe('Gamification', () => {
             await expect(page.getByLabel('Count badges and points in this course')).toBeHidden();
             await expect(page.getByRole('heading', { name: 'First chat', level: 3 })).toBeVisible();
             await expect(page.getByRole('button', { name: /^Remove/ })).toHaveCount(0);
-            await expect(page.getByRole('heading', { name: 'Describe a rule' })).toBeHidden();
+            await expect(page.getByRole('heading', { name: 'Build a rule' })).toBeHidden();
         });
     });
 
@@ -114,13 +125,27 @@ test.describe('Gamification', () => {
 
             await page.getByRole('link', { name: 'Achievements' }).click();
             await expect(page).toHaveTitle('Achievements | BiocBot');
-            await expect(page.getByRole('heading', { name: 'Badges earned (1)', level: 2 })).toBeVisible();
+            await expect(page.getByRole('heading', { name: 'Earned (1)', level: 2 })).toBeVisible();
             await expect(page.getByRole('heading', { name: 'First chat', level: 3 })).toBeVisible();
+            await expect(page.locator('ubc-badge-shelf')).toContainText(`Chat with BiocBot about a unit (unit: ${GAMI_UNIT}) for the first time.`);
+            await expect(page.locator('ubc-badge-shelf')).not.toContainText('Award First chat');
 
             await page.getByLabel('Hide badges and points').check();
             await expect(page.getByText('Badges and points are hidden.')).toBeVisible();
             await page.getByLabel('Hide badges and points').uncheck();
             await expect(page.getByRole('heading', { name: 'First chat', level: 3 })).toBeVisible();
+        });
+    });
+
+    test.describe('back as the instructor', () => {
+        test.use({ storageState: storageStatePath('instructor') });
+
+        test('sees how many students earned the badge, as a count', async ({ page }) => {
+            await page.goto(`/instructor/gamification?courseId=${GAMI_COURSE_ID}`);
+            await expect(page.locator('.ubc-g-rule')).toContainText('1 of 1 student earned it');
+            await expect(page.locator('.ubc-g-stats')).toContainText('1with a badge');
+            // A course with rules keeps the builder closed until asked.
+            await expect(page.getByRole('button', { name: 'Build a rule' })).toHaveAttribute('aria-expanded', 'false');
         });
     });
 

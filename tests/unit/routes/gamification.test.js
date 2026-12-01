@@ -87,6 +87,7 @@ describeWithToolkit('/api/gamification', () => {
         gamification = core.createGamification({
             catalog: gamificationService.buildCatalog(dictionary),
             store: core.createMemoryStore(),
+            collections: { units: course => gamificationService.courseUnits(db, course) },
             logger: { error: jest.fn() }
         });
         logger = { error: jest.fn(), warn: jest.fn() };
@@ -201,6 +202,22 @@ describeWithToolkit('/api/gamification', () => {
         expect((await request(app(ta)).delete('/api/gamification/courses/C1/rules/first-chat')).status).toBe(403);
         expect((await request(app(ta)).get('/api/gamification/courses/C2/rules')).status).toBe(403);
         expect((await gamification.rules('C1')).length).toBe(1);
+    });
+
+    test('instructors and TAs see how each rule is doing as counts, and students and other courses do not', async () => {
+        await gamification.publish('C1', FIRST_CHAT);
+        await gamification.record({
+            id: 'e1', learner: student.userId, course: 'C1', event: 'chat.session.started', props: { unit: 'Unit 1' }
+        });
+        for (const who of [instructor, ta]) {
+            const res = await request(app(who)).get('/api/gamification/courses/C1/results');
+            expect(res.status).toBe(200);
+            expect(res.body).toMatchObject({ learners: 1, withBadge: 1, rules: [{ ruleId: 'first-chat', summary: '1 of 1 student earned it' }] });
+            // Counts only: no student id anywhere in the answer.
+            expect(JSON.stringify(res.body)).not.toContain(student.userId);
+        }
+        expect((await request(app(student)).get('/api/gamification/courses/C1/results')).status).toBe(403);
+        expect((await request(app(ta)).get('/api/gamification/courses/C2/results')).status).toBe(403);
     });
 
     test('a system admin can change any course\'s rules', async () => {

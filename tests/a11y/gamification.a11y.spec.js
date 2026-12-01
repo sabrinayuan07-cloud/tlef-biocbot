@@ -56,7 +56,7 @@ test.describe('Accessibility: gamification', () => {
         test('in each state: loaded, template chosen, previewed, published, removing', async ({ page }) => {
             await page.goto(`/instructor/gamification?courseId=${GAMI_COURSE_ID}`);
             const builder = page.locator('ubc-rule-builder');
-            await expect(builder.getByRole('heading', { name: 'Start from a template' })).toBeVisible();
+            await expect(builder.getByRole('heading', { name: 'Choose a template' })).toBeVisible();
             await expect(builder.getByRole('button', { name: 'First time', exact: true })).toBeVisible();
             const roots = ['#gamification-switch-section', 'ubc-rule-builder'];
             await checkState(page, roots);
@@ -70,8 +70,19 @@ test.describe('Accessibility: gamification', () => {
             // A template chosen: focus moves to its first blank.
             await builder.getByRole('button', { name: 'First time', exact: true }).click();
             await expect(builder.getByLabel('Badge name')).toBeFocused();
-            await builder.getByLabel('Action').selectOption('chat.session.started');
+            await builder.getByLabel('Action', { exact: true }).selectOption('chat.session.started');
             await checkState(page, roots);
+
+            // A condition added: focus on its first field, whose label says which condition it is.
+            await builder.getByRole('button', { name: 'Add a condition' }).click();
+            await expect(builder.getByLabel('Property, condition 1')).toBeFocused();
+            await builder.getByLabel('Tier').selectOption('gold');
+            await checkState(page, roots);
+
+            // The condition removed: focus back on "Add a condition".
+            await builder.getByRole('button', { name: 'Remove condition 1' }).click();
+            await expect(builder.getByRole('button', { name: 'Add a condition' })).toBeFocused();
+            await builder.getByLabel('Tier').selectOption('');
 
             // Previewed: announced, and focus stays on the button.
             const preview = builder.getByRole('button', { name: 'Preview on past activity' });
@@ -100,6 +111,24 @@ test.describe('Accessibility: gamification', () => {
             // Publish it again for the student's turn.
             await builder.getByRole('button', { name: 'Publish the rule' }).click();
             await expect(builder.getByRole('button', { name: /^Remove ?: Award First Step/ })).toBeVisible();
+
+            // The builder closed: its button says so, and what it hid is hidden.
+            const build = builder.getByRole('button', { name: 'Build a rule' });
+            await build.click();
+            await expect(build).toHaveAttribute('aria-expanded', 'false');
+            await expect(builder.getByRole('heading', { name: 'Choose a template' })).toBeHidden();
+
+            // More kinds of rule, so the student's page shows each part: a badge in progress, points, a streak.
+            for (const data of [
+                { template: 'badge.distinct-days@1', values: { metric: 'chat.session.started' } },
+                { template: 'points.per-action@1', values: { metric: 'chat.message.sent', points: 2, cap: 20 } },
+                { template: 'streak.weekly@1', values: { metric: 'chat.session.started' } }
+            ]) {
+                expect((await page.request.post(`/api/gamification/courses/${GAMI_COURSE_ID}/rules`, { data })).status()).toBe(201);
+            }
+            await page.reload();
+            await expect(builder.getByRole('heading', { name: 'Steady Studier', level: 3 })).toBeVisible();
+            await checkState(page, roots);
         });
     });
 
@@ -125,12 +154,17 @@ test.describe('Accessibility: gamification', () => {
                 }, { onStatus: () => {} });
             }, { courseId: GAMI_COURSE_ID, unit: GAMI_UNIT }), { watchMs: 4000 });
             expect(chat.announcements.map(a => a.text).join(" ")).toContain('You earned the First Step badge.');
-            await expect(toast.locator('.ubc-g-toast')).toBeVisible();
+            // The badge, the chat's points and the streak: one toast each.
+            await expect(toast.locator('.ubc-g-toast')).toHaveCount(3);
             await checkState(page, ['ubc-award-toast']);
 
             await page.goto('/student/achievements');
             const shelf = page.locator('ubc-badge-shelf');
             await expect(shelf.getByRole('heading', { name: 'First Step', level: 3 })).toBeVisible();
+            // Up next, with how far along the student is: a labelled bar.
+            await expect(shelf.getByRole('heading', { name: 'Up next', level: 2 })).toBeVisible();
+            await expect(shelf.getByRole('progressbar', { name: '1 of 3 days in the last 7 days' })).toBeVisible();
+            await expect(shelf.getByRole('heading', { name: 'How to earn points', level: 2 })).toBeVisible();
             await checkState(page, ['ubc-badge-shelf', '#main']);
 
             const hide = page.getByLabel('Hide badges and points');

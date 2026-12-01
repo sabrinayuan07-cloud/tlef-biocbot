@@ -11,9 +11,10 @@
  * every event; never a name or an email.
  *
  * It counts, and src/routes/gamification.js lets a student read their own
- * awards and instructors publish rules at /api/gamification. No page uses
- * those routes yet, so no one sees anything, and it's all off unless
- * BIOCBOT_GAMIFICATION=1 (.env-example).
+ * awards and instructors publish rules and see how they're doing, at
+ * /api/gamification (pages /student/achievements and
+ * /instructor/gamification). It's all off unless BIOCBOT_GAMIFICATION=1
+ * (.env-example), and each course turns it on for itself.
  *
  * The packages are on GitHub Packages, so, like pub/sub, they are optional
  * dependencies. Without them, or without pub/sub, nothing here starts.
@@ -39,6 +40,44 @@ const METRICS = Object.freeze([
 
 /** Days and weeks (streaks, "3 different days") are counted in UBC's time. */
 const TIME_ZONE = 'America/Vancouver';
+
+/**
+ * Each course has its own units: its published lectures, by name. An event
+ * names its unit the same way (src/services/activityEvents.js), so a rule can
+ * be limited to one unit ("only in Unit 2"), and a progress bar can cover
+ * every unit the course has now, even as lectures are published during term.
+ */
+const COURSE_COLLECTIONS = Object.freeze({
+    units: Object.freeze({
+        label: 'unit',
+        props: Object.freeze(['chat.session.started.unit', 'quiz.question.answered.unit'])
+    })
+});
+
+/** As long as activityEvents.js keeps a unit's name on an event. */
+const MAX_UNIT = 200;
+
+/**
+ * A course's units: its published lectures, in the course's order, each
+ * named as events name it.
+ *
+ * @param {import('mongodb').Db} db
+ * @param {string} course
+ * @returns {Promise<Array<{ id: string, label: string }>>}
+ */
+async function courseUnits(db, course) {
+    const doc = await db.collection('courses').findOne({ courseId: course }, { projection: { lectures: 1 } });
+    const units = [];
+    const seen = new Set();
+    for (const lecture of (doc && Array.isArray(doc.lectures) ? doc.lectures : [])) {
+        if (!lecture || lecture.isPublished !== true || typeof lecture.name !== 'string') continue;
+        const name = lecture.name.trim().slice(0, MAX_UNIT);
+        if (name === '' || seen.has(name)) continue;
+        seen.add(name);
+        units.push({ id: name, label: name });
+    }
+    return units;
+}
 
 /**
  * Each course turns gamification on for itself (the toolkit's PRD: "Instructor
@@ -146,7 +185,11 @@ function loadGamificationToolkit() {
  * @returns {any} The toolkit's `Catalog`
  */
 function buildCatalog(dictionary) {
-    return loadGamificationToolkit().pubsub.catalogFromDictionary(dictionary, { app: 'BiocBot', metrics: METRICS });
+    return loadGamificationToolkit().pubsub.catalogFromDictionary(dictionary, {
+        app: 'BiocBot',
+        metrics: METRICS,
+        courseCollections: COURSE_COLLECTIONS
+    });
 }
 
 /** @type {any | null} */
@@ -161,15 +204,25 @@ let gamification = null;
  *   db?: import('mongodb').Db,
  *   store?: any,
  *   courseOn?: (course: string) => Promise<boolean>,
+ *   units?: (course: string) => Array<{ id: string, label: string }> | Promise<Array<{ id: string, label: string }>>,
  *   logger?: Pick<Console, 'log' | 'error'>
  * }} options - `events` is BiocBot's publisher (getEvents()). `db` is
  *   BiocBot's database; tests pass an in-memory `store` instead. `courseOn`
  *   says which courses count; with `db` it's each course's own switch, and
- *   without either every course counts (tests).
+ *   without either every course counts (tests). `units` gives a course's
+ *   units; with `db` they're its published lectures, and without either it
+ *   has none (tests).
  * @returns {{ gamification: any, stop: () => void } | null} Null where the
  *   packages aren't installed
  */
-function startGamification({ events, db, store, courseOn = db ? course => isCourseOn(db, course) : null, logger = console }) {
+function startGamification({
+    events,
+    db,
+    store,
+    courseOn = db ? course => isCourseOn(db, course) : null,
+    units = db ? course => courseUnits(db, course) : () => [],
+    logger = console
+}) {
     const loaded = loadGamificationToolkit();
     if (!loaded || !events) return null;
 
@@ -190,6 +243,7 @@ function startGamification({ events, db, store, courseOn = db ? course => isCour
     gamification = loaded.core.createGamification({
         catalog: buildCatalog(events.dictionary),
         store: storeToUse,
+        collections: { units },
         timeZone: TIME_ZONE,
         logger
     });
@@ -222,6 +276,8 @@ module.exports = {
     forgetCourseSwitches,
     METRICS,
     TIME_ZONE,
+    COURSE_COLLECTIONS,
+    courseUnits,
     loadGamificationToolkit,
     buildCatalog,
     startGamification,

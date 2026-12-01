@@ -133,6 +133,14 @@ describeWithToolkit('BiocBot\'s catalog', () => {
         expect(volume).toEqual(['quiz.question.answered', 'chat.message.sent']);
     });
 
+    test('reads a unit on a chat or a practice question as one of the course\'s own units', () => {
+        const catalog = gamificationService.buildCatalog(eventsService.buildDictionary(eventsService.loadToolkit()));
+        expect(catalog.collections.units).toMatchObject({ label: 'unit', perCourse: true });
+        const unitOf = event => catalog.metrics.find(metric => metric.event === event).props.unit;
+        expect(unitOf('chat.session.started')).toMatchObject({ type: 'ref', collection: 'units' });
+        expect(unitOf('quiz.question.answered')).toMatchObject({ type: 'ref', collection: 'units' });
+    });
+
     test('BiocBot\'s dictionary has gamification\'s award events, so its bus accepts them', () => {
         const dictionary = eventsService.buildDictionary(eventsService.loadToolkit());
         const types = dictionary.events.map(event => event.type);
@@ -197,5 +205,69 @@ describeWithToolkit('each course\'s switch', () => {
         expect(await gamificationService.isCourseOn(db, 'C9')).toBe(true);
         expect(await gamificationService.setCourseOn(db, 'NOPE', true)).toBe(false);
         gamificationService.forgetCourseSwitches();
+    });
+});
+
+describeWithToolkit('each course\'s units', () => {
+    const { memoryDb } = require('../helpers/memory-db');
+
+    const lectures = [
+        { name: 'Unit 1', isPublished: true },
+        { name: ' Unit 2 ', isPublished: true },
+        { name: 'Unit 3', isPublished: false },
+        { name: 'Unit 1', isPublished: true },
+        { name: '', isPublished: true }
+    ];
+
+    test('are its published lectures, named as events name them, once each', async () => {
+        const db = memoryDb({ courses: [{ courseId: 'C1', lectures }] });
+        expect(await gamificationService.courseUnits(db, 'C1')).toEqual([
+            { id: 'Unit 1', label: 'Unit 1' },
+            { id: 'Unit 2', label: 'Unit 2' }
+        ]);
+        expect(await gamificationService.courseUnits(db, 'NOPE')).toEqual([]);
+    });
+
+    test('fill an "every unit" bar, and limit a rule to one unit', async () => {
+        const toolkit = eventsService.loadToolkit();
+        const events = toolkit.events.createEvents({
+            bus: toolkit.core.createEventBus(),
+            dictionary: eventsService.buildDictionary(toolkit),
+            server: 'test'
+        });
+        const db = memoryDb({ courses: [{ courseId: COURSE, lectures }] });
+        const store = gamificationService.loadGamificationToolkit().core.createMemoryStore();
+        const started = gamificationService.startGamification({
+            events, store, logger: { log: jest.fn(), error: jest.fn() }, units: course => gamificationService.courseUnits(db, course)
+        });
+        const g = started.gamification;
+        expect((await g.publish(COURSE, {
+            template: 'progress.coverage@1',
+            values: { metric: 'chat.session.started', badge: { name: 'Explorer', icon: 'compass' } }
+        })).ok).toBe(true);
+        expect((await g.publish(COURSE, {
+            template: 'badge.first-time@1',
+            values: { metric: 'chat.session.started', badge: { name: 'Unit 2 Starter', icon: 'book' }, where: [{ prop: 'unit', op: 'eq', value: 'Unit 2' }] }
+        })).ok).toBe(true);
+        // A unit the course hasn't published can't be a condition.
+        expect((await g.publish(COURSE, {
+            template: 'badge.first-time@1',
+            values: { metric: 'chat.session.started', badge: { name: 'Hidden', icon: 'book' }, where: [{ prop: 'unit', op: 'eq', value: 'Unit 3' }] }
+        })).ok).toBe(false);
+
+        const chat = (unit, session) => events.publish('chat.session.started', { user: STUDENT, course: COURSE, session, data: { unit } });
+        chat('Unit 1', 's1');
+        await settled();
+        let status = await g.status(COURSE, STUDENT);
+        expect(status.progress[0]).toMatchObject({ done: 1, total: 2 });
+        expect(status.badges).toEqual([]);
+
+        chat('Unit 2', 's2');
+        await settled();
+        status = await g.status(COURSE, STUDENT);
+        expect(status.badges.map(badge => badge.name).sort()).toEqual(['Explorer', 'Unit 2 Starter']);
+        expect(status.badges.find(badge => badge.name === 'Unit 2 Starter').howToEarn)
+            .toBe('Chat with BiocBot about a unit (unit: Unit 2) for the first time.');
+        started.stop();
     });
 });
