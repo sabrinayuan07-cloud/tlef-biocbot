@@ -2,11 +2,15 @@
  * The gamification pages (/instructor/gamification, /student/achievements).
  * The toolkit's elements bring their own styles; these set the page around
  * them, and BiocBot's colours through the --ubc-g-* properties.
+ *
+ * .gamification-page is the page's <main class="main-content">, which is what
+ * scrolls (style.css). It takes the full width, like every other page: a
+ * max-width here would shrink the scrolling box itself, leaving its scrollbar
+ * in the middle of the screen and the rest of the page empty.
  */
 .gamification-page {
     --ubc-g-accent: #0b5394;
     --ubc-g-accent-hover: #083d6e;
-    max-width: 64rem;
 }
 
 .gamification-page > h1 {
