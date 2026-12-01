@@ -133,7 +133,7 @@ test.describe('instructor flashcard editor', () => {
         await expect(page.locator('#flashcard-status-unit-1')).toHaveText('Published v2');
     });
 
-    test('toggling Published on with a pending draft republishes it ("Draft changes" state)', async ({ page }) => {
+    test('toggling Published off in the "Draft changes" state unpublishes - it does not silently republish the draft', async ({ page }) => {
         await loadHarness(page, {
             deckId: 'deck1',
             courseId: 'C1',
@@ -154,13 +154,60 @@ test.describe('instructor flashcard editor', () => {
         await expect(toggle).toBeChecked();
         await expect(page.locator('#flashcard-status-unit-1')).toHaveText('Draft changes');
 
-        // hasDraft=true -> routes to publish (republishing the newer draft),
-        // not unpublish, even though the checkbox's own state is "checked".
+        // The switch does what it shows: unchecking it unpublishes, full
+        // stop, regardless of the pending draft - it must not silently
+        // republish that draft instead (what clicking this same checked
+        // toggle used to do).
         await toggle.click();
+        await expect(toggle).not.toBeChecked();
+        await expect(page.locator('#flashcard-status-unit-1')).toHaveText('Draft');
+        const state = await page.evaluate(() => /** @type {any} */ (window).testFlashcardState.deck);
+        expect(state.isPublished).toBe(false);
+        expect(state.publishedVersion).toBe(1); // unchanged - publish never ran
+    });
+
+    test('"Publish draft" republishes without needing to touch the toggle', async ({ page }) => {
+        await loadHarness(page, {
+            deckId: 'deck1',
+            courseId: 'C1',
+            lectureName: 'Unit 1',
+            title: 'Unit 1 Flashcards',
+            hasDraft: true,
+            isPublished: true,
+            isStale: false,
+            publishedVersion: 1,
+            draftCards: [card('fc1', 'Edited card')],
+            publishedCards: [card('fc1-old', 'Original card')]
+        });
+
+        const toggle = page.locator('#flashcard-publish-unit-1');
+        await expect(toggle).toBeChecked();
+        await expect(page.locator('#flashcard-status-unit-1')).toHaveText('Draft changes');
+
+        await page.locator('#flashcard-publish-draft-unit-1').click();
+
+        await expect(toggle).toBeChecked();
         await expect(page.locator('#flashcard-status-unit-1')).toHaveText('Published v2');
         const published = await page.evaluate(() => /** @type {any} */ (window).testFlashcardState.deck.publishedCards);
         expect(published).toHaveLength(1);
         expect(published[0].front).toBe('Edited card');
+    });
+
+    test('"Publish draft" is hidden once there is nothing pending to republish', async ({ page }) => {
+        await loadHarness(page, {
+            deckId: 'deck1',
+            courseId: 'C1',
+            lectureName: 'Unit 1',
+            title: 'Unit 1 Flashcards',
+            hasDraft: false,
+            isPublished: true,
+            isStale: false,
+            publishedVersion: 1,
+            draftCards: [],
+            publishedCards: [card('fc1', 'Published card')]
+        });
+
+        await expect(page.locator('#flashcard-publish-draft-unit-1')).toHaveCount(0);
     });
 
     test('dragging a card reorders it, renumbers headings, and persists the new order on save', async ({ page }) => {
@@ -203,6 +250,14 @@ test.describe('instructor flashcard editor', () => {
 
         expect(await frontValues()).toEqual(['Card two', 'Card three', 'Card one']);
         await expect(page.locator('.flashcard-card-title')).toHaveText(['Card 1', 'Card 2', 'Card 3']);
+
+        // The hidden "(Card N)" text on this row's own controls was baked in
+        // as "(Card 1)" when it was first rendered - a reorder only moves
+        // the row's DOM node, so without relabelFlashcardEditorRows()
+        // rewriting it too, it would still say "(Card 1)" here at "Card 3".
+        const movedRow = page.locator('.flashcard-editor-row[data-card-id="fc1"]');
+        await expect(movedRow.locator('.flashcard-remove-btn')).toHaveAccessibleName(/Card 3/);
+        await expect(movedRow.locator('.flashcard-remove-btn')).not.toHaveAccessibleName(/Card 1\)/);
 
         await page.getByRole('button', { name: 'Save Draft' }).click();
         await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).testFlashcardState.putBodies.length)).toBe(1);

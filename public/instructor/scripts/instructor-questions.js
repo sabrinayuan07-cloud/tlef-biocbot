@@ -401,6 +401,12 @@ function setupThresholdInputListeners() {
                 input.dispatchEvent(new Event('input', { bubbles: true }));
                 input.dispatchEvent(new Event('change', { bubbles: true }));
                 updateThresholdStepperButtons(input);
+                // Hitting min/max disables the button just pressed, which
+                // drops focus to the page - send it to the other stepper
+                // button instead of leaving it stranded.
+                if (button.disabled) {
+                    stepper.querySelector(`.pass-threshold-step[data-step="${-step}"]`)?.focus();
+                }
             });
         });
         updateThresholdStepperButtons(input);
@@ -1171,6 +1177,16 @@ async function convertQuestionToFlashcard(week, questionId) {
     }
 
     try {
+        // The deck comes back fully re-rendered from the server below,
+        // which would otherwise silently drop any edits already sitting
+        // unsaved in that unit's flashcard editor - persist them first if
+        // there's an editable draft to lose. No deck yet (the common case -
+        // this is also how a unit's first flashcard gets created) just
+        // skips straight to the conversion below.
+        if (flashcardDecksByUnit.get(week)?.hasDraft) {
+            await saveFlashcardDraft(week, { quiet: true });
+        }
+
         const courseId = await getCurrentCourseId();
         const response = await fetch('/api/flashcards/instructor/from-question', {
             method: 'POST',

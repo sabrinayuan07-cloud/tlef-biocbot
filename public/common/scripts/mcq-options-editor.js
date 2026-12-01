@@ -30,7 +30,11 @@
  */
 
 const MCQ_MIN_OPTIONS = 1;
-const MCQ_MAX_OPTIONS = 6;
+// Capped at 4 (A-D) because public/common/scripts/assessment-scoring.js only
+// scores those four indexes/letters - E and F would silently make a question
+// (and then the whole assessment) unscorable. Revisit together if scoring is
+// ever extended past D.
+const MCQ_MAX_OPTIONS = 4;
 
 // Set for the duration of a drag (dragstart -> dragend) so drop handlers on
 // other rows know which row is being moved. Native HTML5 drag-and-drop data
@@ -135,7 +139,6 @@ function relabelMcqOptions(container) {
         label.textContent = `Option ${letter}`;
         radio.value = letter;
         removeBtn.querySelector('.visually-hidden').textContent = `Remove (Option ${letter})`;
-        row.setAttribute('aria-label', `Option ${letter}, drag to reorder`);
 
         const isFirst = index === 0;
         const isLast = index === rows.length - 1;
@@ -188,8 +191,16 @@ function moveMcqOption(row, container, direction) {
     }
     relabelMcqOptions(container);
 
+    // The button just pressed may now be first/last and so disabled by the
+    // relabel above, which drops focus to the page - send it to the other
+    // move button on the same row instead of leaving it stranded.
     const button = row.querySelector(`.mcq-option-move-btn[data-move="${direction}"]`);
-    if (!button.disabled) button.focus({ preventScroll: true });
+    if (!button.disabled) {
+        button.focus({ preventScroll: true });
+    } else {
+        const other = direction === 'up' ? 'down' : 'up';
+        row.querySelector(`.mcq-option-move-btn[data-move="${other}"]`)?.focus({ preventScroll: true });
+    }
 }
 
 function wireMcqOptionRow(container, row) {
@@ -234,8 +245,15 @@ function wireMcqOptionRow(container, row) {
     removeBtn.addEventListener('click', () => {
         const rows = mcqOptionRows(container);
         if (rows.length <= MCQ_MIN_OPTIONS) return;
+        // The removed row's own remove button is what's focused right up
+        // until this removes it from the page, so without this focus would
+        // otherwise fall back to the page - land on the next option's field
+        // (or the previous one, if this was the last row) instead.
+        const rowIndex = rows.indexOf(row);
+        const next = rows[rowIndex + 1] ?? rows[rowIndex - 1];
         row.remove();
         relabelMcqOptions(container);
+        focusMcqInput(next);
     });
 
     // Drag-to-reorder: the whole row is draggable so the instructor can grab

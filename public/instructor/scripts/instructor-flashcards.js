@@ -185,6 +185,12 @@ function renderInstructorFlashcardSection(unitName) {
                 <button type="button" class="secondary-button flashcard-add-btn" id="flashcard-add-${unitId}" onclick="addManualFlashcard('${unitName}')">Add Card${flashcardContext(unitName, flashcardDeckLead())}</button>
                 <button type="button" class="secondary-button flashcard-save-btn" id="flashcard-save-${unitId}" onclick="saveFlashcardDraft('${unitName}')">Save Draft${flashcardContext(unitName, flashcardDeckLead())}</button>
             ` : ''}
+            ${(deck.isPublished && deck.hasDraft) ? `
+                <!-- Already published, with a newer draft pending - the toggle
+                     below is already "on" and flipping it does nothing, so
+                     republishing that draft needs its own action. -->
+                <button type="button" class="secondary-button flashcard-publish-draft-btn" id="flashcard-publish-draft-${unitId}" onclick="publishFlashcardDeck('${unitName}', this)">Publish draft${flashcardContext(unitName, flashcardDeckLead())}</button>
+            ` : ''}
             ${(isEditableDraft || deck.isPublished) ? `
                 <div class="publish-toggle">
                     <label class="toggle-switch">
@@ -260,6 +266,15 @@ function flashcardEditorRows(editor) {
  * down) - the only things a reorder, add, or remove needs to fix up
  * locally. Card order itself is picked up automatically on the next
  * save, since collectFlashcardDraftCards() reads rows in DOM order.
+ *
+ * Also rewrites the hidden "(Card N)" text baked into the row's other
+ * controls/fields (move buttons, remove button, Convert to Question, the
+ * Term/Definition labels) at creation time - a move only repositions the
+ * row's existing DOM node, it doesn't rebuild that markup, so left alone
+ * every one of those would still say its original position (e.g. "Move Up
+ * (Card 2)" after Card 2 became Card 1). Each hidden span's own direct text
+ * nodes are rewritten in place rather than its whole textContent, so the
+ * nested unit-name-ref span (the unit name after it) is left untouched.
  */
 function relabelFlashcardEditorRows(editor) {
     const rows = flashcardEditorRows(editor);
@@ -269,6 +284,14 @@ function relabelFlashcardEditorRows(editor) {
         const [up, down] = row.querySelectorAll('.flashcard-move-btn');
         if (up) up.disabled = index === 0;
         if (down) down.disabled = index === rows.length - 1;
+
+        row.querySelectorAll('.visually-hidden').forEach(span => {
+            span.childNodes.forEach(node => {
+                if (node.nodeType === Node.TEXT_NODE) {
+                    node.nodeValue = node.nodeValue.replace(/Card \d+/, `Card ${index + 1}`);
+                }
+            });
+        });
     });
 }
 
@@ -293,8 +316,15 @@ function moveFlashcardEditorRow(button, direction) {
     }
     relabelFlashcardEditorRows(editor);
     // The button itself didn't move or get rebuilt, so it keeps focus
-    // automatically - unless this move just disabled it (now first/last).
-    if (!button.disabled) button.focus({ preventScroll: true });
+    // automatically - unless this move just disabled it (now first/last),
+    // which drops focus to the page. Send it to the row's other move
+    // button instead of leaving it stranded.
+    if (!button.disabled) {
+        button.focus({ preventScroll: true });
+    } else {
+        const [up, down] = row.querySelectorAll('.flashcard-move-btn');
+        (direction === 'up' ? down : up)?.focus({ preventScroll: true });
+    }
 }
 
 /**
@@ -503,17 +533,15 @@ async function removeFlashcardEditorRow(button) {
 }
 
 /**
- * Single Published toggle standing in for the old separate Publish/Unpublish
- * buttons. Decides which action a click means from the deck's own state
- * rather than the checkbox's native checked value, so clicking while already
- * published but with newer unsaved draft edits ("Draft changes") still
- * republishes that draft instead of unpublishing - same as the old
- * "Publish to Students" button did in that state, just as one control.
+ * The Published toggle always does what it shows: checking it publishes,
+ * unchecking it unpublishes - full stop, regardless of whether there's a
+ * newer draft pending. Republishing that draft while already published
+ * ("Draft changes") is a separate "Publish draft" button rendered next to
+ * the toggle in that state, not something toggling off-then-on-again (or a
+ * same-state click) stands in for.
  */
 function toggleFlashcardPublish(unitName, checkbox) {
-    const deck = flashcardDecksByUnit.get(unitName);
-    if (!deck) return;
-    if (deck.hasDraft || !deck.isPublished) {
+    if (checkbox.checked) {
         publishFlashcardDeck(unitName, checkbox);
     } else {
         unpublishFlashcardDeck(unitName, checkbox);
@@ -535,6 +563,10 @@ async function publishFlashcardDeck(unitName, button) {
         renderInstructorFlashcardSection(unitName);
         showNotification('Flashcard deck published to students.', 'success');
     } catch (error) {
+        // Without this, a failed publish leaves the toggle showing whatever
+        // the instructor just clicked it to (native checkbox behavior),
+        // which may no longer match the deck's actual (unchanged) state.
+        renderInstructorFlashcardSection(unitName);
         showNotification(error.message, 'error');
     } finally {
         button.removeAttribute('aria-busy');
@@ -554,6 +586,9 @@ async function unpublishFlashcardDeck(unitName, button) {
         renderInstructorFlashcardSection(unitName);
         showNotification('Flashcard deck unpublished.', 'success');
     } catch (error) {
+        // Same reasoning as publishFlashcardDeck's catch above - re-render so
+        // the toggle reflects the deck's actual state, not the failed click.
+        renderInstructorFlashcardSection(unitName);
         showNotification(error.message, 'error');
     } finally {
         button.removeAttribute('aria-busy');
