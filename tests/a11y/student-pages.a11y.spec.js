@@ -90,7 +90,7 @@ test.describe('Accessibility: student Super Course page', () => {
         await expect(page.locator('#super-course-pool-list')).toContainText(SUPER_COURSE_SOURCE_NAME, {
             timeout: 10_000,
         });
-        await expect(page.locator('#super-course-history-list')).toContainText('No saved Super Chat sessions yet.', {
+        await expect(page.locator('#super-course-history-list')).toContainText('No saved Super Course sessions yet.', {
             timeout: 10_000,
         });
 
