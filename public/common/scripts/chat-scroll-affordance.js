@@ -15,9 +15,13 @@
     /**
      * @param {HTMLElement} container - The scrollable message list.
      * @param {HTMLElement} button - The floating scroll-to-bottom button.
+     * @param {HTMLElement} [focusTarget] - Focused after a click scrolls the
+     *   button out from under the pointer/keyboard (it immediately hides
+     *   itself once the container reaches the bottom), so focus doesn't fall
+     *   back to the page. The chat's own text input on each surface.
      * @returns {{isNearBottom: () => boolean}}
      */
-    function initChatScrollAffordance(container, button) {
+    function initChatScrollAffordance(container, button, focusTarget) {
         function updateVisibility() {
             button.hidden = isNearBottom(container);
         }
@@ -35,6 +39,7 @@
                 top: container.scrollHeight,
                 behavior: prefersReducedMotion ? 'auto' : 'smooth'
             });
+            focusTarget?.focus({ preventScroll: true });
         });
 
         updateVisibility();

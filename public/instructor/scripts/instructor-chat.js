@@ -12,7 +12,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const messages = document.getElementById('chat-messages');
     const scrollToBottomBtn = document.getElementById('scroll-to-bottom-btn');
     const chatScrollAffordance = (scrollToBottomBtn && typeof window.initChatScrollAffordance === 'function')
-        ? window.initChatScrollAffordance(messages, scrollToBottomBtn)
+        ? window.initChatScrollAffordance(messages, scrollToBottomBtn, input)
         : null;
     const sendButton = document.getElementById('send-button');
     const newChatButton = document.getElementById('new-super-course-chat');
@@ -217,7 +217,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         addMessage(text, 'user');
         conversationMessages.push({ role: 'user', content: text });
 
-        const typing = addMessage('Thinking...', 'bot', { isPending: true, skipAutoSave: true });
+        // The literal text is just "Thinking" - chat.css appends an
+        // animated, cycling ellipsis (". / .. / ...") via ::after so it
+        // visibly keeps working instead of sitting there as static text.
+        const typing = addMessage('Thinking', 'bot', { isPending: true, skipAutoSave: true });
         setBusy(true);
 
         try {

@@ -1193,7 +1193,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 // Only show "I understand X now" button when directive mode is active for this response
                 const showStruggleReset = response.struggleDebug?.directiveModeActive ? lastActiveStruggleTopic : null;
-                addMessage(response.message, 'bot', true, false, response.sourceAttribution, false, showStruggleReset, detectedTopic, response.messageId, null, { animate: true });
+                await addMessage(response.message, 'bot', true, false, response.sourceAttribution, false, showStruggleReset, detectedTopic, response.messageId, null, { animate: true });
                 if (typeof maybeShowChatSurvey === 'function') {
                     maybeShowChatSurvey();
                 }
@@ -1234,6 +1234,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         avatarDiv.classList.add('message-avatar');
         avatarDiv.textContent = 'B';
 
+        const textSpan = document.createElement('span');
+        textSpan.classList.add('typing-indicator-text');
+        textSpan.textContent = 'Thinking';
+
         const dotsDiv = document.createElement('div');
         dotsDiv.classList.add('dots');
 
@@ -1244,6 +1248,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         typingDiv.appendChild(avatarDiv);
+        typingDiv.appendChild(textSpan);
         typingDiv.appendChild(dotsDiv);
 
         chatMessages.appendChild(typingDiv);
@@ -1287,7 +1292,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const chatMessagesEl = document.getElementById('chat-messages');
     const scrollToBottomBtn = document.getElementById('scroll-to-bottom-btn');
     if (chatMessagesEl && scrollToBottomBtn && typeof window.initChatScrollAffordance === 'function') {
-        window.chatScrollAffordance = window.initChatScrollAffordance(chatMessagesEl, scrollToBottomBtn);
+        window.chatScrollAffordance = window.initChatScrollAffordance(chatMessagesEl, scrollToBottomBtn, document.getElementById('chat-input'));
     }
 
     // Expose functions to global scope for helper actions

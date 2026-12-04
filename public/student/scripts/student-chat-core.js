@@ -166,7 +166,7 @@ async function handleExplainAction(text, topic = null, sourceMessageId = null) {
         removeTypingIndicator();
         
         // Add bot response
-        addMessage(
+        await addMessage(
             response.message,
             'bot',
             true,
@@ -266,7 +266,14 @@ function getMessageTextForFeedback(messageElement) {
     const contentElement = messageElement.querySelector('.message-content');
     if (!contentElement) return '';
     const paragraph = contentElement.querySelector('p') || contentElement.querySelector(':scope > div');
-    return paragraph ? (paragraph.textContent || paragraph.innerText || '') : '';
+    if (!paragraph) return '';
+    // While a bot answer is still typing out, the paragraph itself only has
+    // the portion revealed so far - getRevealedText() prefers the hidden
+    // full-text sibling typeOutText() keeps next to it, so a rating given
+    // mid-answer is still recorded against the complete text.
+    return typeof window.getRevealedText === 'function'
+        ? window.getRevealedText(paragraph)
+        : (paragraph.textContent || paragraph.innerText || '');
 }
 
 function setFeedbackButtonsState(container, rating) {
@@ -637,8 +644,11 @@ function addMessage(content, sender, withSource = false, skipAutoSave = false, s
     // Reveal a freshly-arrived bot answer word-by-word instead of all at once.
     // Only for plain-text live responses (messageOptions.animate), never for
     // isHtml system/link messages or history restores, which don't set it.
+    // Returned below so callers that follow this with something the typed
+    // text shouldn't be mid-reveal for (e.g. the chat survey) can await it.
+    let revealPromise = Promise.resolve();
     if (sender === 'bot' && !isHtml && messageOptions && messageOptions.animate && typeof window.typeOutText === 'function') {
-        window.typeOutText(paragraph, content, {
+        revealPromise = window.typeOutText(paragraph, content, {
             onStep: () => {
                 // Don't pull a student back down if they've scrolled up mid-type.
                 if (!window.chatScrollAffordance || window.chatScrollAffordance.isNearBottom()) {
@@ -676,6 +686,8 @@ function addMessage(content, sender, withSource = false, skipAutoSave = false, s
     if (typeof window.updateChatSummaryButtonState === 'function') {
         window.updateChatSummaryButtonState();
     }
+
+    return revealPromise;
 }
 
 /**
@@ -750,7 +762,13 @@ function flagMessage(button, flagType) {
     const menu = button.closest('.flag-menu');
     const messageContent = menu.closest('.message-content');
     const textEl = messageContent.querySelector('p') || messageContent.querySelector('div');
-    const messageText = textEl ? textEl.textContent : messageContent.textContent;
+    // While a bot answer is still typing out, textEl only has the portion
+    // revealed so far - getRevealedText() prefers the hidden full-text
+    // sibling typeOutText() keeps next to it, so flagging mid-answer still
+    // reports the complete text, not just what's shown at that instant.
+    const messageText = textEl
+        ? (typeof window.getRevealedText === 'function' ? window.getRevealedText(textEl) : textEl.textContent)
+        : messageContent.textContent;
 
     // Close the menu
     menu.classList.remove('show');

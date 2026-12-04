@@ -566,7 +566,14 @@ fieldset.answer-options {
 
 /* Typing indicator */
 .quiz-chat-typing {
+    display: flex;
+    align-items: center;
     padding: 0.5rem 1rem;
+}
+
+.quiz-chat-typing-text {
+    color: var(--bb-ink-70);
+    margin-right: 8px;
 }
 
 .quiz-chat-typing .dots {

@@ -2667,6 +2667,12 @@ test.describe('Chat export & feedback UX fixes', () => {
         }, STU_COURSE_ID);
         await page.goto('/student');
         await expect(page.locator('#chat-messages')).toBeAttached({ timeout: 15_000 });
+        // #chat-messages exists well before student.js's own DOMContentLoaded
+        // handler finishes - showTypingIndicator (and other window.* exports
+        // assigned at the end of that handler) isn't ready yet at that point,
+        // so a test that exercises a path through it (e.g. handleExplainAction)
+        // can hit it mid-assignment. Wait for it explicitly instead of racing.
+        await page.waitForFunction(() => typeof (/** @type {any} */ (window)).showTypingIndicator === 'function', { timeout: 15_000 });
     });
 
     test('feedback thumb is a neutral monochrome SVG that is inactive until pressed', async ({ page }) => {

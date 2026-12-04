@@ -98,6 +98,29 @@
     color: var(--bb-ink-70);
 }
 
+/* "Thinking" + a cycling ellipsis while waiting for the LLM round trip -
+   the message text itself is just "Thinking", this appends the repeating
+   ". / .. / ..." so it reads "Thinking..." and keeps visibly working until
+   the real answer arrives and replaces this message outright. */
+.instructor-super-chat .pending-message .message-content p::after {
+    content: '';
+    animation: thinking-ellipsis 1.4s steps(4, end) infinite;
+}
+
+@keyframes thinking-ellipsis {
+    0% { content: ''; }
+    25% { content: '.'; }
+    50% { content: '..'; }
+    75%, 100% { content: '...'; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .instructor-super-chat .pending-message .message-content p::after {
+        content: '...';
+        animation: none;
+    }
+}
+
 .instructor-super-chat .error-message .message-content {
     border: 1px solid #c62828;
     background: #fff5f5;
@@ -905,6 +928,11 @@
     display: flex;
     align-items: center;
     margin-bottom: 20px;
+}
+
+.typing-indicator-text {
+    color: var(--bb-ink-70);
+    margin-right: 8px;
 }
 
 .typing-indicator .message-avatar {

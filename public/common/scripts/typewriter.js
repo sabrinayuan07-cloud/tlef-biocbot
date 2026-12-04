@@ -33,13 +33,22 @@
         element.insertAdjacentElement('afterend', srText);
 
         const wordDelayMs = options.wordDelayMs || 35;
-        const tokens = fullText.split(/(\s+)/).filter(token => token.length > 0);
+        // Each token is a word plus its trailing whitespace (if any), not a
+        // separate step per word and per space - splitting those out would
+        // double the step count and the delay actually ends up timing
+        // between word reveals, not between a word and the whitespace right
+        // after it.
+        const tokens = fullText.match(/\S+\s*|\s+/g) || [];
         element.textContent = '';
 
         return new Promise((resolve) => {
             let index = 0;
             function step() {
-                if (index >= tokens.length) {
+                // The element is removed outright (not hidden) when the chat
+                // is cleared mid-answer - e.g. switching units or starting a
+                // new chat. Stop rather than keep mutating a detached node
+                // nobody can see until every token is exhausted.
+                if (index >= tokens.length || !element.isConnected) {
                     resolve();
                     return;
                 }
@@ -54,5 +63,26 @@
         });
     }
 
+    /**
+     * The full text behind a message element that may still be mid-reveal:
+     * typeOutText() keeps a hidden sibling with the complete answer right
+     * next to the animating element (for screen readers, which would
+     * otherwise hear it in fragments) - prefer that, since the visible
+     * element's own text is only complete once the reveal finishes. Falls
+     * back to the element's own text for messages typeOutText() was never
+     * called on (history restores, system messages, reduced motion, where
+     * the visible text is already complete from the start).
+     * @param {Element} element
+     * @returns {string}
+     */
+    function getRevealedText(element) {
+        const sibling = element?.nextElementSibling;
+        if (sibling && sibling.classList.contains('visually-hidden')) {
+            return sibling.textContent || '';
+        }
+        return element ? (element.textContent || element.innerText || '') : '';
+    }
+
     window.typeOutText = typeOutText;
+    window.getRevealedText = getRevealedText;
 })();
