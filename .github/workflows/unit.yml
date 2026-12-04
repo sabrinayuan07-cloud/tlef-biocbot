@@ -27,6 +27,12 @@ jobs:
         # use `npm install` rather than `npm ci`. The unit job needs no Mongo,
         # Qdrant, server, or browsers — it just runs jest against src/.
         run: npm install
+        env:
+          # onnxruntime-node (via fastembed) tries to download optional CUDA
+          # GPU binaries from GitHub releases on Linux x64 installs. This app
+          # only ever uses the CPU execution provider, so skip it - this also
+          # sidesteps the upstream onnxruntime repo currently returning 404.
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
 
       - name: Run unit tests with coverage
         run: npm run test:unit:coverage
