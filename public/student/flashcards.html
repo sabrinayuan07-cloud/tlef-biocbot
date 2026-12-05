@@ -8,6 +8,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="../assets/images/favicon-32x32.png">
     <link rel="stylesheet" href="../styles/style.css">
     <link rel="stylesheet" href="../styles/flashcards.css">
+    <link rel="stylesheet" href="../styles/student-flashcard-sets.css">
     <link rel="stylesheet" href="../styles/student-guided-tour.css">
     <link rel="stylesheet" href="../styles/preview.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css">
@@ -43,60 +44,382 @@
         <main class="main-content">
             <header class="page-header">
                 <h1 id="main" tabindex="-1">Flashcards</h1>
-                <p>Study instructor-reviewed cards generated from your published course materials.</p>
             </header>
 
-            <div id="flashcard-loading" class="flashcard-state" role="status">Loading flashcard decks…</div>
-            <div id="flashcard-error" class="flashcard-state error" style="display: none;" role="alert"></div>
-            <div id="flashcard-empty" class="flashcard-state" style="display: none;">
-                <h2>No flashcard decks yet</h2>
-                <p>Your instructor has not published any flashcards for this course.</p>
+            <!-- #696: three tabs - instructor decks (unchanged behavior below),
+                 classmates' shared sets, and the student's own sets. -->
+            <div class="flashcard-tabs" role="tablist">
+                <button type="button" class="flashcard-tab active" id="tab-btn-instructor-decks" role="tab" aria-selected="true" aria-controls="tab-instructor-decks">Instructor Decks</button>
+                <button type="button" class="flashcard-tab" id="tab-btn-class-sets" role="tab" aria-selected="false" aria-controls="tab-class-sets">Class Sets</button>
+                <button type="button" class="flashcard-tab" id="tab-btn-my-sets" role="tab" aria-selected="false" aria-controls="tab-my-sets">My Sets</button>
             </div>
 
-            <section id="deck-library" style="display: none;" aria-labelledby="deck-library-title">
-                <div class="flashcard-section-heading">
-                    <div>
-                        <h2 id="deck-library-title">Choose a deck</h2>
-                        <p>Progress is saved separately for each unit.</p>
-                    </div>
+            <section id="tab-instructor-decks" class="flashcard-tab-panel" role="tabpanel" aria-labelledby="tab-btn-instructor-decks">
+                <div id="flashcard-loading" class="flashcard-state" role="status">Loading flashcard decks…</div>
+                <div id="flashcard-error" class="flashcard-state error" style="display: none;" role="alert"></div>
+                <div id="flashcard-empty" class="flashcard-state" style="display: none;">
+                    <h2>No flashcard decks yet</h2>
+                    <p>Your instructor has not published any flashcards for this course.</p>
                 </div>
-                <div id="deck-list" class="deck-list"></div>
+
+                <section id="deck-library" style="display: none;" aria-labelledby="deck-library-title">
+                    <div class="flashcard-section-heading">
+                        <div>
+                            <h2 id="deck-library-title">Choose a deck</h2>
+                            <p>Progress is saved separately for each unit.</p>
+                        </div>
+                    </div>
+                    <div id="deck-list" class="deck-list"></div>
+                </section>
+
+                <section id="study-area" class="study-area" style="display: none;" aria-labelledby="study-title">
+                    <div class="study-toolbar">
+                        <button type="button" id="back-to-decks" class="secondary-button">← All decks</button>
+                        <button type="button" id="shuffle-cards" class="secondary-button">Shuffle</button>
+                    </div>
+                    <div class="study-heading">
+                        <div>
+                            <span id="study-unit" class="study-unit"></span>
+                            <h2 id="study-title"></h2>
+                        </div>
+                        <span id="study-progress-text"></span>
+                    </div>
+                    <div class="flashcard-progress" role="progressbar" aria-labelledby="study-progress-text" aria-valuemin="0">
+                        <div id="flashcard-progress-fill"></div>
+                    </div>
+
+                    <button type="button" id="study-card" class="study-card" aria-pressed="false" aria-describedby="flip-hint">
+                        <span class="card-side-label" id="card-side-label">Front</span>
+                        <span id="card-content" class="card-content"></span>
+                        <span id="card-source" class="card-source" style="display: none;"></span>
+                        <span id="flip-hint" class="flip-hint">Press to reveal the answer</span>
+                    </button>
+
+                    <div id="review-actions" class="review-actions" style="display: none;">
+                        <button type="button" id="review-again" class="review-again">Review again <span>←</span></button>
+                        <button type="button" id="review-know" class="review-know">Know it <span>→</span></button>
+                    </div>
+
+                    <div id="study-complete" class="study-complete" style="display: none;" role="status">
+                        <h2>Deck complete</h2>
+                        <p>You reviewed every card in this session.</p>
+                        <button type="button" id="restart-deck" class="primary-button">Study again</button>
+                    </div>
+                    <p class="ai-card-note">These cards were generated with AI and reviewed by your instructor. Use the source label to verify details.</p>
+                </section>
             </section>
 
-            <section id="study-area" class="study-area" style="display: none;" aria-labelledby="study-title">
-                <div class="study-toolbar">
-                    <button type="button" id="back-to-decks" class="secondary-button">← All decks</button>
-                    <button type="button" id="shuffle-cards" class="secondary-button">Shuffle</button>
+            <!-- Class Sets: classmates' shared sets, author anonymized per set (#696) -->
+            <section id="tab-class-sets" class="flashcard-tab-panel" style="display: none;" role="tabpanel" aria-labelledby="tab-btn-class-sets">
+                <div id="class-sets-loading" class="flashcard-state" role="status">Loading class sets…</div>
+                <div id="class-sets-empty" class="flashcard-state" style="display: none;">
+                    <h2>No shared sets yet</h2>
+                    <p>No classmates have shared a flashcard set for this course yet.</p>
                 </div>
-                <div class="study-heading">
-                    <div>
-                        <span id="study-unit" class="study-unit"></span>
-                        <h2 id="study-title"></h2>
+                <div id="class-sets-list" class="sfs-set-list"></div>
+
+                <!-- Study view for a single class set: one card at a time, flip front/back -->
+                <div id="class-set-study" style="display: none;">
+                    <button type="button" id="class-set-fullscreen-close" class="sfs-expand-btn sfs-fullscreen-close" aria-label="Exit full screen" title="Exit full screen">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                    <div class="sfs-detail-header-actions">
+                        <button type="button" id="class-set-back" class="sfs-back-button">
+                            <svg viewBox="6 3 12 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                            All class sets
+                        </button>
                     </div>
-                    <span id="study-progress-text"></span>
-                </div>
-                <div class="flashcard-progress" role="progressbar" aria-labelledby="study-progress-text" aria-valuemin="0">
-                    <div id="flashcard-progress-fill"></div>
+                    <h2 id="class-set-title" class="sfs-practice-title-centered"></h2>
+                    <p id="class-set-meta" class="sfs-detail-meta"></p>
+
+                    <div class="sfs-flip-stage">
+                        <div class="sfs-flip-card-wrap">
+                            <button type="button" id="class-set-flip-card" class="sfs-flip-card" aria-pressed="false">
+                                <span class="sfs-flip-card-inner" id="class-set-flip-card-inner">
+                                    <span class="sfs-flip-face sfs-flip-face-front">
+                                        <span id="class-set-card-content-front" class="sfs-flip-card-text"></span>
+                                    </span>
+                                    <span class="sfs-flip-face sfs-flip-face-back">
+                                        <span id="class-set-card-content-back" class="sfs-flip-card-text"></span>
+                                    </span>
+                                </span>
+                                <span class="sfs-flip-hint">Click or press Space to flip</span>
+                            </button>
+                            <span class="sfs-flag-icon" id="class-set-report-btn" role="button" tabindex="0" aria-label="Report this card" title="Report this card">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="3"></line></svg>
+                            </span>
+                            <div class="sfs-card-top-actions">
+                                <span class="sfs-speak-icon" id="class-set-speak-btn" role="button" tabindex="0" aria-label="Read term aloud" title="Read term aloud">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                                </span>
+                            </div>
+                        </div>
+                        <span class="sfs-shuffle-toast" id="class-set-shuffle-toast" aria-live="polite"></span>
+                    </div>
+                    <div class="sfs-flip-bottom-row">
+                        <span class="sfs-flip-bottom-spacer" aria-hidden="true"></span>
+                        <div class="sfs-flip-controls">
+                            <button type="button" id="class-set-prev" class="sfs-flip-nav" aria-label="Previous card">←</button>
+                            <span id="class-set-progress" class="sfs-flip-progress"></span>
+                            <button type="button" id="class-set-next" class="sfs-flip-nav" aria-label="Next card">→</button>
+                        </div>
+                        <div class="sfs-flip-toolbar-icons">
+                            <button type="button" id="class-set-shuffle" class="sfs-expand-btn" aria-label="Shuffle cards" title="Shuffle cards" aria-pressed="false">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+                            </button>
+                            <div class="sfs-settings-wrap">
+                                <button type="button" id="class-set-settings" class="sfs-expand-btn" aria-label="Settings" title="Settings" aria-haspopup="true" aria-expanded="false">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                                </button>
+                                <div class="sfs-settings-menu" id="class-set-settings-menu" style="display: none;" role="menu">
+                                    <button type="button" class="sfs-settings-menu-item" id="class-set-restart" role="menuitem">Restart flashcards</button>
+                                </div>
+                            </div>
+                            <button type="button" id="class-set-expand" class="sfs-expand-btn" aria-label="Expand to full screen" title="Expand to full screen">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="8 3 3 3 3 8"></polyline><polyline points="16 3 21 3 21 8"></polyline><polyline points="3 16 3 21 8 21"></polyline><polyline points="16 21 21 21 21 16"></polyline></svg>
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
-                <button type="button" id="study-card" class="study-card" aria-pressed="false" aria-describedby="flip-hint">
-                    <span class="card-side-label" id="card-side-label">Front</span>
-                    <span id="card-content" class="card-content"></span>
-                    <span id="card-source" class="card-source" style="display: none;"></span>
-                    <span id="flip-hint" class="flip-hint">Press to reveal the answer</span>
-                </button>
-
-                <div id="review-actions" class="review-actions" style="display: none;">
-                    <button type="button" id="review-again" class="review-again">Review again <span>←</span></button>
-                    <button type="button" id="review-know" class="review-know">Know it <span>→</span></button>
+                <!-- Restart confirmation, opened via the settings menu above -->
+                <div id="class-set-restart-confirm-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="class-set-restart-confirm-title">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h3 id="class-set-restart-confirm-title">Restart this set?</h3>
+                            <button type="button" class="modal-close" id="class-set-restart-confirm-close" aria-label="Close">&times;</button>
+                        </div>
+                        <div class="modal-body">
+                            <p>This will take you back to the first card. Your progress in this session will be lost.</p>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="secondary-button sfs-cancel-button" id="class-set-restart-confirm-cancel">Cancel</button>
+                            <button type="button" class="primary-button" id="class-set-restart-confirm-submit">Restart</button>
+                        </div>
+                    </div>
                 </div>
 
-                <div id="study-complete" class="study-complete" style="display: none;" role="status">
-                    <h2>Deck complete</h2>
-                    <p>You reviewed every card in this session.</p>
-                    <button type="button" id="restart-deck" class="primary-button">Study again</button>
+                <!-- Report-a-card form, opened via the flag icon on the card above -->
+                <div id="report-card-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="report-card-modal-title">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h3 id="report-card-modal-title">Report this card</h3>
+                            <button type="button" class="modal-close" id="report-card-modal-close" aria-label="Close">&times;</button>
+                        </div>
+                        <div class="modal-body">
+                            <p><strong>Why are you reporting this card?</strong></p>
+                            <div class="sfs-report-reason-list" id="report-card-reason-list" role="radiogroup" aria-label="Reason">
+                                <label class="sfs-report-reason-option"><input type="radio" name="report-card-reason" value="incorrect"> Incorrect</label>
+                                <label class="sfs-report-reason-option"><input type="radio" name="report-card-reason" value="inappropriate"> Inappropriate</label>
+                                <label class="sfs-report-reason-option"><input type="radio" name="report-card-reason" value="unclear"> Unclear</label>
+                                <label class="sfs-report-reason-option"><input type="radio" name="report-card-reason" value="confusing"> Confusing</label>
+                                <label class="sfs-report-reason-option"><input type="radio" name="report-card-reason" value="typo"> Typo/other</label>
+                            </div>
+                            <label for="report-card-comment">Comment (optional)</label>
+                            <textarea id="report-card-comment" rows="2" maxlength="1000" placeholder="The author will see this, but not your name"></textarea>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="primary-button" id="report-card-submit" disabled>Submit</button>
+                        </div>
+                    </div>
                 </div>
-                <p class="ai-card-note">These cards were generated with AI and reviewed by your instructor. Use the source label to verify details.</p>
+            </section>
+
+            <!-- My Sets: create/manage own sets (#696) -->
+            <section id="tab-my-sets" class="flashcard-tab-panel" style="display: none;" role="tabpanel" aria-labelledby="tab-btn-my-sets">
+                <button type="button" id="my-sets-new-btn" class="primary-button">+ New set</button>
+                <div id="my-sets-loading" class="flashcard-state" role="status">Loading your sets…</div>
+                <div id="my-sets-empty" class="flashcard-state" style="display: none;">
+                    <h2>You haven't created any sets yet</h2>
+                    <p>Click "New set" to build your own flashcards and share them with classmates.</p>
+                </div>
+                <div id="my-sets-list" class="sfs-set-list"></div>
+
+                <!-- Create/edit a set -->
+                <div id="my-set-editor" style="display: none;">
+                    <div class="my-set-editor-header">
+                        <div class="my-set-editor-header-main">
+                            <button type="button" id="my-set-editor-back" class="my-set-back-icon" aria-label="Back to My Sets" title="Back to My Sets">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                            </button>
+                            <input type="text" id="my-set-title" maxlength="160" placeholder="Title">
+                        </div>
+                        <div class="my-set-editor-header-actions">
+                            <button type="button" id="my-set-access-pill" class="my-set-access-pill">
+                                <span id="my-set-access-pill-label">Visibility: Everyone in class</span> ▾
+                            </button>
+                            <span id="my-set-new-actions">
+                                <button type="button" id="my-set-cancel" class="secondary-button sfs-cancel-button">Cancel</button>
+                                <button type="button" id="my-set-save" class="primary-button">Create</button>
+                                <button type="button" id="my-set-save-practice" class="my-set-practice-btn">Create and practice</button>
+                            </span>
+                            <button type="button" id="my-set-practice-existing-btn" class="primary-button" style="display: none;">
+                                <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14" aria-hidden="true"><polygon points="6 4 20 12 6 20"></polygon></svg>
+                                Practice
+                            </button>
+                            <button type="button" id="my-set-delete" class="my-set-delete-set-btn" style="display: none;" aria-label="Delete set" title="Delete set">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <textarea id="my-set-description" class="my-set-description-field" maxlength="300" rows="2" placeholder="Add a short description for this set"></textarea>
+                    <p class="my-set-subheading">Units covered</p>
+                    <div class="my-set-unit-dropdown" id="my-set-unit-dropdown">
+                        <button type="button" id="my-set-unit-dropdown-toggle" class="my-set-unit-dropdown-toggle" aria-haspopup="listbox" aria-expanded="false">
+                            <span id="my-set-unit-dropdown-label">Select units</span>
+                            <span class="my-set-unit-dropdown-arrow">▾</span>
+                        </button>
+                        <div id="my-set-unit-picker" class="my-set-unit-picker" role="listbox" style="display: none;"></div>
+                    </div>
+
+                    <h3>Cards</h3>
+                    <div id="my-set-card-editor-list"></div>
+                    <button type="button" id="my-set-add-card" class="secondary-button">+ Add card</button>
+                </div>
+
+                <!-- Practice an own set right after creating it -->
+                <div id="my-set-practice" style="display: none;">
+                    <button type="button" id="my-set-practice-fullscreen-close" class="sfs-expand-btn sfs-fullscreen-close" aria-label="Exit full screen" title="Exit full screen">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                    <div class="sfs-detail-header-actions">
+                        <button type="button" id="my-set-practice-back" class="sfs-back-button">
+                            <svg viewBox="6 3 12 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                            My sets
+                        </button>
+                    </div>
+                    <h2 id="my-set-practice-title" class="sfs-practice-title-centered"></h2>
+
+                    <div class="sfs-flip-stage">
+                        <div class="sfs-flip-card-wrap">
+                            <button type="button" id="my-set-practice-flip-card" class="sfs-flip-card" aria-pressed="false">
+                                <span class="sfs-flip-card-inner" id="my-set-practice-flip-card-inner">
+                                    <span class="sfs-flip-face sfs-flip-face-front">
+                                        <span id="my-set-practice-content-front" class="sfs-flip-card-text"></span>
+                                    </span>
+                                    <span class="sfs-flip-face sfs-flip-face-back">
+                                        <span id="my-set-practice-content-back" class="sfs-flip-card-text"></span>
+                                    </span>
+                                </span>
+                                <span class="sfs-flip-hint">Click or press Space to flip</span>
+                            </button>
+                            <div class="sfs-card-top-actions">
+                                <span class="sfs-edit-icon" id="my-set-practice-edit-btn" role="button" tabindex="0" aria-label="Edit this card" title="Edit this card">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
+                                </span>
+                                <span class="sfs-speak-icon" id="my-set-practice-speak-btn" role="button" tabindex="0" aria-label="Read term aloud" title="Read term aloud">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                                </span>
+                            </div>
+                        </div>
+                        <span class="sfs-shuffle-toast" id="my-set-practice-shuffle-toast" aria-live="polite"></span>
+                    </div>
+                    <div class="sfs-flip-bottom-row">
+                        <span class="sfs-flip-bottom-spacer" aria-hidden="true"></span>
+                        <div class="sfs-flip-controls">
+                            <button type="button" id="my-set-practice-prev" class="sfs-flip-nav" aria-label="Previous card">←</button>
+                            <span id="my-set-practice-progress" class="sfs-flip-progress"></span>
+                            <button type="button" id="my-set-practice-next" class="sfs-flip-nav" aria-label="Next card">→</button>
+                        </div>
+                        <div class="sfs-flip-toolbar-icons">
+                            <button type="button" id="my-set-practice-shuffle" class="sfs-expand-btn" aria-label="Shuffle cards" title="Shuffle cards" aria-pressed="false">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+                            </button>
+                            <div class="sfs-settings-wrap">
+                                <button type="button" id="my-set-practice-settings" class="sfs-expand-btn" aria-label="Settings" title="Settings" aria-haspopup="true" aria-expanded="false">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                                </button>
+                                <div class="sfs-settings-menu" id="my-set-practice-settings-menu" style="display: none;" role="menu">
+                                    <button type="button" class="sfs-settings-menu-item" id="my-set-practice-restart" role="menuitem">Restart flashcards</button>
+                                </div>
+                            </div>
+                            <button type="button" id="my-set-practice-expand" class="sfs-expand-btn" aria-label="Expand to full screen" title="Expand to full screen">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="8 3 3 3 3 8"></polyline><polyline points="16 3 21 3 21 8"></polyline><polyline points="3 16 3 21 8 21"></polyline><polyline points="16 21 21 21 21 16"></polyline></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Restart confirmation, opened via the settings menu above -->
+                <div id="my-set-practice-restart-confirm-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="my-set-practice-restart-confirm-title">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h3 id="my-set-practice-restart-confirm-title">Restart this set?</h3>
+                            <button type="button" class="modal-close" id="my-set-practice-restart-confirm-close" aria-label="Close">&times;</button>
+                        </div>
+                        <div class="modal-body">
+                            <p>This will take you back to the first card. Your progress in this session will be lost.</p>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="secondary-button sfs-cancel-button" id="my-set-practice-restart-confirm-cancel">Cancel</button>
+                            <button type="button" class="primary-button" id="my-set-practice-restart-confirm-submit">Restart</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Manage access popup -->
+                <div id="sfs-access-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sfs-access-modal-title">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h3 id="sfs-access-modal-title">Manage access</h3>
+                            <button type="button" class="modal-close" id="sfs-access-modal-close" aria-label="Close">&times;</button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="sfs-access-column">
+                                <h4>Visibility</h4>
+                                <label><input type="radio" name="sfs-access-visibility" value="everyone" checked><span>Everyone in class</span></label>
+                                <label><input type="radio" name="sfs-access-visibility" value="private"><span>Private</span></label>
+                                <div class="sfs-access-anon-row">
+                                    <label><input type="checkbox" id="sfs-access-anonymous"><span>Hide my name from classmates (except instructors)</span></label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="primary-button" id="sfs-access-save">Save</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Delete-set confirmation, opened via the trash icon above -->
+                <div id="my-set-delete-confirm-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="my-set-delete-confirm-title">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h3 id="my-set-delete-confirm-title">Delete this set?</h3>
+                            <button type="button" class="modal-close" id="my-set-delete-confirm-close" aria-label="Close">&times;</button>
+                        </div>
+                        <div class="modal-body">
+                            <p>This action will delete and remove the set from your library. This cannot be undone.</p>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="secondary-button sfs-cancel-button" id="my-set-delete-confirm-cancel">Cancel</button>
+                            <button type="button" class="danger-button" id="my-set-delete-confirm-submit">Delete set</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Edit the card currently being practiced, opened via the pencil icon -->
+                <div id="my-set-card-edit-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="my-set-card-edit-title">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h3 id="my-set-card-edit-title">Edit card</h3>
+                            <button type="button" class="modal-close" id="my-set-card-edit-close" aria-label="Close">&times;</button>
+                        </div>
+                        <div class="modal-body">
+                            <div>
+                                <label for="my-set-card-edit-front">Term</label>
+                                <textarea id="my-set-card-edit-front" rows="3" maxlength="300"></textarea>
+                            </div>
+                            <div>
+                                <label for="my-set-card-edit-back">Definition</label>
+                                <textarea id="my-set-card-edit-back" rows="4" maxlength="1200"></textarea>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="secondary-button sfs-cancel-button" id="my-set-card-edit-cancel">Cancel</button>
+                            <button type="button" class="primary-button" id="my-set-card-edit-save">Save</button>
+                        </div>
+                    </div>
+                </div>
             </section>
         </main>
     </div>
@@ -106,7 +429,9 @@
     <script src="../vendor/pubsub.js"></script>
     <script src="../common/scripts/biocbot-events.js"></script>
     <script src="../common/scripts/auth.js"></script>
+    <script src="../common/scripts/notifications.js"></script>
     <script src="./scripts/student-guided-tour.js"></script>
+    <script src="./scripts/flag-notifications.js"></script>
     <script src="../common/scripts/mobile-layout.js"></script>
     <script src="../common/scripts/idle-timer.js"></script>
     <!-- Rich text: KaTeX typesets formulas, smiles-drawer draws molecules -->
@@ -116,5 +441,19 @@
     <script src="https://cdn.jsdelivr.net/npm/smiles-drawer@2.4.1/dist/smiles-drawer.min.js"></script>
     <script src="../common/scripts/rich-text.js"></script>
     <script src="./scripts/flashcards.js"></script>
+    <script src="./scripts/class-flashcard-sets.js"></script>
+    <script src="./scripts/my-flashcard-sets.js"></script>
+    <script src="./scripts/flashcard-notifications.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            setTimeout(async () => {
+                try {
+                    await initializeFlashcardNotifications();
+                } catch (error) {
+                    console.error('Error initializing flashcard notifications:', error);
+                }
+            }, 1000);
+        });
+    </script>
 </body>
 </html>

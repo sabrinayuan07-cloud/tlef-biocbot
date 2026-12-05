@@ -4,8 +4,8 @@ const path = require('path');
 const { memoryDb } = require('../helpers/memory-db');
 const { planTAMigration, runMigration } = require('../../../scripts/migrate-ta-permissions');
 
-const ALL_TRUE = { materials: true, questions: true, settings: true, transcripts: true, flags: true, roster: true };
-const ALL_FALSE = { materials: false, questions: false, settings: false, transcripts: false, flags: false, roster: false };
+const ALL_TRUE = { materials: true, questions: true, settings: true, transcripts: true, flags: true, roster: true, flashcardSets: false };
+const ALL_FALSE = { materials: false, questions: false, settings: false, transcripts: false, flags: false, roster: false, flashcardSets: false };
 
 // runMigration writes a JSON backup via fs.writeFileSync({ flag: 'wx' }) before
 // any apply - point it at a scratch dir per test so nothing lands in the repo.
@@ -44,7 +44,7 @@ describe('planTAMigration', () => {
     test('legacy shape: old keys win over stale partial new-shape data', () => {
         const stored = { canAccessCourses: false, canAccessFlags: true, materials: true };
         const plan = planTAMigration(stored);
-        expect(plan.next).toEqual({ materials: false, questions: false, settings: false, transcripts: false, flags: true, roster: true });
+        expect(plan.next).toEqual({ materials: false, questions: false, settings: false, transcripts: false, flags: true, roster: true, flashcardSets: false });
     });
 
     test('already new-shape and fully consistent: skipped', () => {

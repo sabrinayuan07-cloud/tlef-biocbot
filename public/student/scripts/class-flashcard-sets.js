@@ -1,0 +1,435 @@
+/**
+ * Class Sets tab (#696): browse and study flashcard sets other students in
+ * the course have shared. Lazy-initialized by flashcards.js the first time
+ * this tab is opened.
+ *
+ * Study UI is a single-card flip carousel (matches the Instructor Decks
+ * study screen) rather than a flat list - cards are reported via a small
+ * flag icon that only appears while hovering/focusing the card, not a
+ * persistent per-row button.
+ */
+(function () {
+    let initialized = false;
+    let currentSetId = null;
+    let currentCards = [];
+    let originalCardOrder = [];
+    let shuffleEnabled = false;
+    let currentIndex = 0;
+    let flipped = false;
+    let hasFlippedOnce = false;
+    let reportCardId = null;
+
+    /** Escapes quotes too (not just the textContent->innerHTML trick's
+     * &, <, >) since callers also interpolate this into double-quoted HTML
+     * attributes, not just element text content. */
+    function escapeHtml(text) {
+        return String(text == null ? '' : text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    /** More than 3 units reads better as a count than a wall of names. */
+    function formatUnitNames(names) {
+        if (!names || names.length === 0) return '';
+        if (names.length > 3) return `${names.length} units selected`;
+        return names.join(', ');
+    }
+
+    async function init() {
+        if (initialized) return;
+        initialized = true;
+
+        document.getElementById('class-set-back').addEventListener('click', showList);
+        document.getElementById('class-set-flip-card').addEventListener('click', flipCard);
+        document.getElementById('class-set-prev').addEventListener('click', (event) => {
+            moveTo(currentIndex - 1, 'prev');
+            event.currentTarget.blur();
+        });
+        document.getElementById('class-set-next').addEventListener('click', (event) => {
+            moveTo(currentIndex + 1, 'next');
+            event.currentTarget.blur();
+        });
+        // Blurring after each click matters here: without it, focus stays on
+        // the button, and a later Space press (meant to flip the card) gets
+        // intercepted by the browser's native "activate the focused button"
+        // behavior instead - e.g. re-toggling fullscreen right back off.
+        document.getElementById('class-set-expand').addEventListener('click', (event) => {
+            document.getElementById('class-set-study').classList.toggle('sfs-practice-fullscreen');
+            event.currentTarget.blur();
+        });
+        document.getElementById('class-set-shuffle').addEventListener('click', (event) => {
+            toggleShuffle();
+            event.currentTarget.blur();
+        });
+        document.getElementById('class-set-fullscreen-close').addEventListener('click', (event) => {
+            document.getElementById('class-set-study').classList.remove('sfs-practice-fullscreen');
+            event.currentTarget.blur();
+        });
+
+        document.getElementById('class-set-settings').addEventListener('click', (event) => {
+            event.stopPropagation();
+            toggleSettingsMenu();
+        });
+        document.getElementById('class-set-restart').addEventListener('click', () => {
+            closeSettingsMenu();
+            openRestartConfirmModal();
+        });
+        document.addEventListener('click', (event) => {
+            const wrap = document.getElementById('class-set-settings')?.closest('.sfs-settings-wrap');
+            if (wrap && !wrap.contains(event.target)) closeSettingsMenu();
+        });
+        document.getElementById('class-set-restart-confirm-close').addEventListener('click', closeRestartConfirmModal);
+        document.getElementById('class-set-restart-confirm-cancel').addEventListener('click', closeRestartConfirmModal);
+        document.getElementById('class-set-restart-confirm-submit').addEventListener('click', () => {
+            closeRestartConfirmModal();
+            restartStudy();
+        });
+
+        // Blurred after use like the nav/expand/shuffle/restart buttons -
+        // these are role="button" spans, which the app-wide focus ring rule
+        // ([role="button"]:focus-visible) also covers, so a click here would
+        // otherwise leave a blue ring stuck on the icon through every
+        // subsequent arrow-key card change (nothing else moves focus away).
+        const speakBtn = document.getElementById('class-set-speak-btn');
+        speakBtn.addEventListener('click', (event) => {
+            event.stopPropagation();
+            speakCurrentCard();
+            event.currentTarget.blur();
+        });
+        speakBtn.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                event.stopPropagation();
+                speakCurrentCard();
+            }
+        });
+
+        document.addEventListener('keydown', (event) => {
+            if (document.getElementById('class-set-study').style.display === 'none') return;
+            if (document.getElementById('report-card-modal').classList.contains('show')) return;
+            if (document.getElementById('class-set-restart-confirm-modal').classList.contains('show')) return;
+            if (event.key === 'Escape') {
+                closeSettingsMenu();
+                document.getElementById('class-set-study').classList.remove('sfs-practice-fullscreen');
+                return;
+            }
+            if (event.target.closest('input, textarea, select')) return;
+            if (event.key === 'ArrowLeft') {
+                event.preventDefault();
+                moveTo(currentIndex - 1, 'prev');
+                return;
+            }
+            if (event.key === 'ArrowRight') {
+                event.preventDefault();
+                moveTo(currentIndex + 1, 'next');
+                return;
+            }
+            if (event.target.closest('button, a') && event.target.id !== 'class-set-flip-card') return;
+            if (event.key === ' ' || event.key === 'Enter') {
+                event.preventDefault();
+                flipCard();
+            }
+        });
+
+        const reportBtn = document.getElementById('class-set-report-btn');
+        reportBtn.addEventListener('click', (event) => {
+            event.stopPropagation();
+            openReportModal();
+            event.currentTarget.blur();
+        });
+        reportBtn.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                event.stopPropagation();
+                openReportModal();
+            }
+        });
+
+        document.getElementById('report-card-modal-close').addEventListener('click', closeReportModal);
+        document.getElementById('report-card-submit').addEventListener('click', submitReport);
+        document.querySelectorAll('input[name="report-card-reason"]').forEach((input) => {
+            input.addEventListener('change', updateReportSubmitState);
+        });
+
+        await loadList();
+    }
+
+    function updateReportSubmitState() {
+        const selected = document.querySelector('input[name="report-card-reason"]:checked');
+        document.getElementById('report-card-submit').disabled = !selected;
+    }
+
+    async function loadList() {
+        const loading = document.getElementById('class-sets-loading');
+        const empty = document.getElementById('class-sets-empty');
+        const list = document.getElementById('class-sets-list');
+        loading.style.display = '';
+        empty.style.display = 'none';
+        list.innerHTML = '';
+
+        try {
+            const courseId = getCurrentCourseId();
+            if (!courseId) throw new Error('No course is selected.');
+
+            const response = await fetch(`/api/student-flashcard-sets/student?courseId=${encodeURIComponent(courseId)}`, { credentials: 'include' });
+            const result = await response.json();
+            if (!result.success) throw new Error(result.message || 'Unable to load class sets');
+
+            const sets = (result.data || []).filter(set => !set.isOwn);
+            if (sets.length === 0) {
+                empty.style.display = '';
+                return;
+            }
+            list.innerHTML = sets.map(renderSetSummary).join('');
+        } catch (error) {
+            console.error('Error loading class sets:', error);
+            showNotification(error.message || 'Unable to load class sets', 'error');
+        } finally {
+            loading.style.display = 'none';
+        }
+    }
+
+    function renderSetSummary(set) {
+        return `
+            <div class="sfs-set-card sfs-set-card-with-action" data-set-id="${escapeHtml(set.setId)}">
+                <div class="sfs-set-card-main">
+                    <div class="sfs-set-card-title">${escapeHtml(set.title)}</div>
+                    <div class="sfs-set-card-meta">
+                        <span>By ${escapeHtml(set.authorName)}</span>
+                        <span>${escapeHtml(formatUnitNames(set.unitNames))}</span>
+                        <span>${set.cardCount} card${set.cardCount === 1 ? '' : 's'}</span>
+                    </div>
+                </div>
+                <button type="button" class="primary-button sfs-set-card-practice-btn" data-set-id="${escapeHtml(set.setId)}">
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14" aria-hidden="true"><polygon points="6 4 20 12 6 20"></polygon></svg>
+                    Practice
+                </button>
+            </div>
+        `;
+    }
+
+    document.addEventListener('click', (event) => {
+        const practiceBtn = event.target.closest('#class-sets-list .sfs-set-card-practice-btn');
+        if (practiceBtn) {
+            event.stopPropagation();
+            openSet(practiceBtn.dataset.setId);
+            return;
+        }
+        const card = event.target.closest('#class-sets-list .sfs-set-card');
+        if (card) openSet(card.dataset.setId);
+    });
+
+    async function openSet(setId) {
+        currentSetId = setId;
+        document.getElementById('class-sets-list').style.display = 'none';
+        document.getElementById('class-sets-empty').style.display = 'none';
+        document.getElementById('class-set-study').style.display = '';
+
+        try {
+            const courseId = getCurrentCourseId();
+            const response = await fetch(`/api/student-flashcard-sets/student/${encodeURIComponent(setId)}?courseId=${encodeURIComponent(courseId)}`, { credentials: 'include' });
+            const result = await response.json();
+            if (!result.success) throw new Error(result.message || 'Unable to load set');
+
+            const set = result.data;
+            document.getElementById('class-set-title').textContent = set.title;
+            document.getElementById('class-set-meta').textContent = `By ${set.authorName} - ${formatUnitNames(set.unitNames)}`;
+            document.getElementById('class-set-study').classList.remove('sfs-practice-fullscreen');
+            currentCards = set.cards || [];
+            originalCardOrder = currentCards.slice();
+            shuffleEnabled = false;
+            currentIndex = 0;
+            flipped = false;
+            hasFlippedOnce = false;
+            renderCurrentCard();
+        } catch (error) {
+            console.error('Error opening class set:', error);
+            showNotification(error.message || 'Unable to open this set', 'error');
+            showList();
+        }
+    }
+
+    function renderCurrentCard() {
+        const card = currentCards[currentIndex];
+        const frontContent = document.getElementById('class-set-card-content-front');
+        const backContent = document.getElementById('class-set-card-content-back');
+        const flipCardEl = document.getElementById('class-set-flip-card');
+
+        frontContent.textContent = card ? card.front : 'This set has no visible cards.';
+        backContent.textContent = card ? card.back : '';
+        flipCardEl.classList.toggle('is-flipped', flipped);
+        flipCardEl.setAttribute('aria-pressed', String(flipped));
+
+        document.getElementById('class-set-prev').disabled = currentIndex <= 0;
+        document.getElementById('class-set-next').disabled = currentIndex >= currentCards.length - 1;
+        document.getElementById('class-set-progress').textContent = currentCards.length
+            ? `${currentIndex + 1}/${currentCards.length}`
+            : '';
+
+        const hint = flipCardEl.querySelector('.sfs-flip-hint');
+        if (hint) hint.style.display = hasFlippedOnce ? 'none' : '';
+
+        // Read-aloud only ever reads the term, so it has nothing to do once
+        // the card is flipped to its definition side.
+        document.getElementById('class-set-speak-btn').style.display = flipped ? 'none' : '';
+    }
+
+    function flipCard() {
+        if (!currentCards[currentIndex]) return;
+        flipped = !flipped;
+        hasFlippedOnce = true;
+        renderCurrentCard();
+    }
+
+    /** Reads whichever face is currently showing - the term if the card is
+     * still unflipped, the definition once it's flipped. Browser-native, no
+     * server round-trip. */
+    /** Term-only (the button itself is hidden once flipped to the
+     * definition side). */
+    function speakCurrentCard() {
+        const card = currentCards[currentIndex];
+        if (!card) return;
+        if (!('speechSynthesis' in window)) {
+            showNotification('Reading cards aloud is not supported in this browser', 'error');
+            return;
+        }
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(new SpeechSynthesisUtterance(card.front));
+    }
+
+    /** A toggle, not a one-shot reorder: turning it on shuffles (Fisher-
+     * Yates) and remembers that state; turning it off restores the order
+     * the set actually loaded in. Either way jumps back to the first card
+     * so "where am I" stays unambiguous across the reorder. */
+    function toggleShuffle() {
+        shuffleEnabled = !shuffleEnabled;
+        if (shuffleEnabled) {
+            for (let i = currentCards.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [currentCards[i], currentCards[j]] = [currentCards[j], currentCards[i]];
+            }
+        } else {
+            currentCards = originalCardOrder.slice();
+        }
+        currentIndex = 0;
+        flipped = false;
+        hasFlippedOnce = false;
+        renderCurrentCard();
+        document.getElementById('class-set-shuffle').setAttribute('aria-pressed', String(shuffleEnabled));
+        showShuffleToast(shuffleEnabled ? 'Card shuffle is ON' : 'Card shuffle is OFF');
+    }
+
+    function showShuffleToast(message) {
+        const toast = document.getElementById('class-set-shuffle-toast');
+        toast.textContent = message;
+        toast.classList.add('show');
+        clearTimeout(toast._hideTimer);
+        toast._hideTimer = window.setTimeout(() => toast.classList.remove('show'), 5000);
+    }
+
+    function restartStudy() {
+        currentIndex = 0;
+        flipped = false;
+        hasFlippedOnce = false;
+        renderCurrentCard();
+    }
+
+    function toggleSettingsMenu() {
+        const menu = document.getElementById('class-set-settings-menu');
+        const isOpen = menu.style.display !== 'none';
+        if (isOpen) {
+            closeSettingsMenu();
+        } else {
+            menu.style.display = '';
+            document.getElementById('class-set-settings').setAttribute('aria-expanded', 'true');
+            document.getElementById('class-set-restart').focus();
+        }
+    }
+
+    function closeSettingsMenu() {
+        document.getElementById('class-set-settings-menu').style.display = 'none';
+        document.getElementById('class-set-settings').setAttribute('aria-expanded', 'false');
+    }
+
+    function openRestartConfirmModal() {
+        document.getElementById('class-set-restart-confirm-modal').classList.add('show');
+    }
+
+    function closeRestartConfirmModal() {
+        document.getElementById('class-set-restart-confirm-modal').classList.remove('show');
+    }
+
+    /** Slides/tilts the current card away like it's being tucked behind the
+     * deck, swaps the content, then pops the new card back in. */
+    function moveTo(index, direction) {
+        if (index < 0 || index >= currentCards.length) return;
+        const flipCardEl = document.getElementById('class-set-flip-card');
+        const exitClass = direction === 'prev' ? 'sfs-card-exit-prev' : 'sfs-card-exit-next';
+
+        flipCardEl.classList.add(exitClass);
+        window.setTimeout(() => {
+            currentIndex = index;
+            flipped = false;
+            renderCurrentCard();
+
+            flipCardEl.classList.remove(exitClass);
+            flipCardEl.classList.add('sfs-card-enter');
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => flipCardEl.classList.remove('sfs-card-enter'));
+            });
+        }, 220);
+    }
+
+    function showList() {
+        document.getElementById('class-set-study').style.display = 'none';
+        document.getElementById('class-sets-list').style.display = '';
+        currentSetId = null;
+        currentCards = [];
+        loadList();
+    }
+
+    function openReportModal() {
+        const card = currentCards[currentIndex];
+        if (!card) return;
+        reportCardId = card.cardId;
+        document.querySelectorAll('input[name="report-card-reason"]').forEach((input) => { input.checked = false; });
+        document.getElementById('report-card-comment').value = '';
+        updateReportSubmitState();
+        document.getElementById('report-card-modal').classList.add('show');
+    }
+
+    function closeReportModal() {
+        document.getElementById('report-card-modal').classList.remove('show');
+        reportCardId = null;
+    }
+
+    async function submitReport() {
+        const selected = document.querySelector('input[name="report-card-reason"]:checked');
+        if (!selected) return;
+        const reason = selected.value;
+        const comment = document.getElementById('report-card-comment').value;
+
+        try {
+            const courseId = getCurrentCourseId();
+            const response = await fetch(`/api/student-flashcard-sets/student/${encodeURIComponent(currentSetId)}/cards/${encodeURIComponent(reportCardId)}/report`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ courseId, reason, comment })
+            });
+            const result = await response.json();
+            if (!result.success) throw new Error(result.message || 'Unable to send report');
+
+            showNotification('Report sent to the card author', 'success');
+            closeReportModal();
+        } catch (error) {
+            console.error('Error reporting card:', error);
+            showNotification(error.message || 'Unable to send report', 'error');
+        }
+    }
+
+    window.ClassFlashcardSets = { init, openReportModal };
+})();

@@ -12,6 +12,7 @@ const { ensureSuperchatsFromLegacy } = require('./models/Superchat');
 const { ensureIndexes: ensureMessageFeedbackIndexes } = require('./models/MessageFeedback');
 const { ensureIndexes: ensureChatSurveyResponseIndexes } = require('./models/ChatSurveyResponse');
 const { ensureIndexes: ensureFlashcardIndexes } = require('./models/FlashcardDeck');
+const { ensureIndexes: ensureStudentFlashcardSetIndexes } = require('./models/StudentFlashcardSet');
 const { ensureIndexes: ensureTopicDashboardTimeIndexes } = require('./models/TopicDashboardTime');
 const { ensureIndexes: ensureChatSessionStartIndexes } = require('./models/ChatSessionStart');
 const { ensureIndexes: ensureProviderMigrationIndexes } = require('./services/providerMigrationService');
@@ -38,6 +39,7 @@ const userAgreementRoutes = require('./routes/user-agreement');
 const settingsRoutes = require('./routes/settings');
 const quizRoutes = require('./routes/quiz');
 const flashcardRoutes = require('./routes/flashcards');
+const studentFlashcardSetsRoutes = require('./routes/studentFlashcardSets');
 const studentTrackerRoutes = require('./routes/student-tracker');
 const struggleActivityRoutes = require('./routes/struggle-activity');
 const mentalHealthFlagsRoutes = require('./routes/mentalHealthFlags');
@@ -612,6 +614,10 @@ function setupProtectedRoutes() {
         res.sendFile(path.join(__dirname, '../public/instructor/flagged.html'));
     });
 
+    app.get('/instructor/student-flashcard-sets', authMiddleware.requireInstructorOrTA, authMiddleware.requirePermission('flashcardSets'), (req, res) => {
+        res.sendFile(path.join(__dirname, '../public/instructor/student-flashcard-sets.html'));
+    });
+
     app.get('/instructor/downloads', authMiddleware.requireInstructorOrTA, redirectTATo('/ta'), authMiddleware.requireSystemAdmin, (req, res) => {
         res.sendFile(path.join(__dirname, '../public/instructor/downloads.html'));
     });
@@ -724,6 +730,7 @@ function setupAPIRoutes() {
     app.use('/api/struggle-activity', authMiddleware.requireAuth, authMiddleware.requireActiveCourseForNonInstructors, struggleActivityRoutes);
     app.use('/api/quiz', authMiddleware.requireAuth, authMiddleware.populateUser, authMiddleware.requireActiveCourseForNonInstructors, authMiddleware.requireStudentEnrolled, quizRoutes);
     app.use('/api/flashcards', authMiddleware.requireAuth, authMiddleware.populateUser, authMiddleware.requireActiveCourseForNonInstructors, authMiddleware.requireStudentEnrolled, flashcardRoutes);
+    app.use('/api/student-flashcard-sets', authMiddleware.requireAuth, authMiddleware.populateUser, authMiddleware.requireActiveCourseForNonInstructors, authMiddleware.requireStudentEnrolled, studentFlashcardSetsRoutes);
     app.use('/api/mental-health-flags', authMiddleware.requireAuth, authMiddleware.populateUser, authMiddleware.requireActiveCourseForNonInstructors, mentalHealthFlagsRoutes);
 
     // Events the student page reports (a mode switch), behind student chat's
@@ -806,6 +813,7 @@ async function startServer() {
         await ensureMessageFeedbackIndexes(db);
         await ensureChatSurveyResponseIndexes(db);
         await ensureFlashcardIndexes(db);
+        await ensureStudentFlashcardSetIndexes(db);
         await ensureTopicDashboardTimeIndexes(db);
         await ensureChatSessionStartIndexes(db);
         await ensureProviderMigrationIndexes(db);

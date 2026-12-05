@@ -177,8 +177,8 @@ test.describe('Instructor TA Hub UI', () => {
         await expect(card).toContainText(`Course: ${COURSE_NAME}`);
         await expect(card.locator(`#materials-permission-${taId}`)).toBeChecked();
         await expect(card.locator(`#flags-permission-${taId}`)).not.toBeChecked();
-        // 6 checkboxes (one per permission) plus the role-preset dropdown.
-        await expect(card.locator('.permission-toggle input[type="checkbox"]')).toHaveCount(6);
+        // 7 checkboxes (one per permission) plus the role-preset dropdown.
+        await expect(card.locator('.permission-toggle input[type="checkbox"]')).toHaveCount(7);
         await expect(card.locator('.role-preset-picker select')).toHaveValue('custom');
 
         const assignedCourse = page.locator('.course-ta-item', { hasText: new RegExp(`Course ID:\\s*${COURSE_ID}\\s*$`) });

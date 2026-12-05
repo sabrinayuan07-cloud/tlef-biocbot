@@ -89,7 +89,7 @@ window.getCurrentLLMTagClasses = getCurrentLLMTagClasses;
  * static; role presets themselves are NOT duplicated here - fetch those
  * from GET /api/courses/permissions/presets so there's one source of truth.
  */
-window.TA_PERMISSION_KEYS = ['materials', 'questions', 'flags', 'roster', 'transcripts', 'settings'];
+window.TA_PERMISSION_KEYS = ['materials', 'questions', 'flags', 'roster', 'transcripts', 'settings', 'flashcardSets'];
 
 /**
  * Matches server.js's `authMiddleware.requireAnyPermission(['materials',

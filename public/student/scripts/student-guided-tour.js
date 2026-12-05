@@ -353,8 +353,14 @@
             ? savedStep
             : 0;
 
+        // Never force-navigate here: a student who manually clicks a sidebar
+        // tab while mid-walkthrough (rather than the tour's own "Next"
+        // button) would otherwise get bounced straight back to whatever page
+        // the saved step points at, on every single page load, with no way
+        // to leave. Only resume the tour overlay if they happen to already
+        // be on the page the current step expects; otherwise just let them
+        // browse normally and pick the tour back up next time they land here.
         if (!isCorrectPage(steps[stepIndex])) {
-            window.location.href = stepUrl(steps[stepIndex].path);
             return;
         }
 

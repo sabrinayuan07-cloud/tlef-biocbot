@@ -533,6 +533,10 @@ select {
     flex: 1;
     padding: 20px;
     overflow-y: auto;
+    /* Without this, momentum-scrolling past the end of a long page (e.g.
+       a flashcard set with many cards) chains to the document behind it,
+       flashing its bare background before the scroll snaps back. */
+    overscroll-behavior: contain;
 }
 
 header {

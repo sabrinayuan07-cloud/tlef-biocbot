@@ -30,7 +30,8 @@ const PERMISSION_LABELS = {
     flags: 'Flagged Content',
     roster: 'Student Roster',
     transcripts: 'Student Transcripts',
-    settings: 'Course Settings'
+    settings: 'Course Settings',
+    flashcardSets: 'Student Flashcard Sets'
 };
 
 // ROLE_PRESET_LABELS comes from common/scripts/auth.js (window.ROLE_PRESET_LABELS).

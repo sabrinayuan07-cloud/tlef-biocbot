@@ -1831,10 +1831,10 @@ async function getCourseByIdIncludingDeleted(db, courseId) {
 }
 
 /**
- * The six grantable TA permissions. Each gates a specific cluster of routes -
+ * The grantable TA permissions. Each gates a specific cluster of routes -
  * see src/services/permissions.js for the full route mapping and role presets.
  */
-const TA_PERMISSION_KEYS = ['materials', 'questions', 'flags', 'roster', 'transcripts', 'settings'];
+const TA_PERMISSION_KEYS = ['materials', 'questions', 'flags', 'roster', 'transcripts', 'settings', 'flashcardSets'];
 
 /**
  * A TA record predates the six-flag model if it still carries either of the
@@ -1865,6 +1865,10 @@ function migrateLegacyTAPermissions(legacy) {
     const canAccessCourses = legacy.canAccessCourses !== false;
     const canAccessFlags = legacy.canAccessFlags !== false;
     return {
+        // Fail-closed default for any permission added after the legacy
+        // two-boolean shape existed - the old format has no opinion on it,
+        // so it was never actually granted.
+        ...Object.fromEntries(TA_PERMISSION_KEYS.map(key => [key, false])),
         materials: canAccessCourses,
         questions: canAccessCourses,
         settings: canAccessCourses,
