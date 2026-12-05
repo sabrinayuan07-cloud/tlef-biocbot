@@ -189,10 +189,17 @@ function openDuplicateUnitModal(unitName) {
     const sourceNameDisplay = document.getElementById('duplicate-unit-source-name');
     const positionSelect = document.getElementById('duplicate-unit-position-select');
 
-    if (sourceNameDisplay) sourceNameDisplay.textContent = unitName;
+    const lectures = Array.isArray(window.currentCourseData?.lectures) ? window.currentCourseData.lectures : [];
+    // unitName is the stable internal name (how every route looks a unit up,
+    // and how the modal tracks which one to duplicate) - the instructor-
+    // facing title is displayName once a unit's been renamed, so show that
+    // here instead of leaking the internal name into the modal's copy.
+    const sourceLecture = lectures.find(lecture => lecture.name === unitName);
+    const sourceLabel = sourceLecture?.displayName || unitName;
+
+    if (sourceNameDisplay) sourceNameDisplay.textContent = sourceLabel;
 
     if (positionSelect) {
-        const lectures = Array.isArray(window.currentCourseData?.lectures) ? window.currentCourseData.lectures : [];
         positionSelect.innerHTML = '';
 
         const firstOption = document.createElement('option');
@@ -203,7 +210,7 @@ function openDuplicateUnitModal(unitName) {
         lectures.forEach(lecture => {
             const option = document.createElement('option');
             option.value = lecture.name;
-            option.textContent = `After ${lecture.name}`;
+            option.textContent = `After ${lecture.displayName || lecture.name}`;
             positionSelect.appendChild(option);
         });
 
@@ -242,8 +249,13 @@ async function confirmDuplicateUnit() {
 
     const confirmBtn = document.getElementById('confirm-duplicate-unit-btn');
     const positionSelect = document.getElementById('duplicate-unit-position-select');
+    // aria-busy, not disabled - disabling a focused button drops focus to
+    // the page immediately, and if the request then fails, re-enabling it
+    // afterward doesn't bring focus back. aria-busy keeps it focusable and
+    // still guards against a second click while one is in flight.
     if (confirmBtn) {
-        confirmBtn.disabled = true;
+        if (confirmBtn.getAttribute('aria-busy') === 'true') return;
+        confirmBtn.setAttribute('aria-busy', 'true');
         confirmBtn.textContent = 'Duplicating...';
     }
 
@@ -272,7 +284,7 @@ async function confirmDuplicateUnit() {
         showNotification('Failed to duplicate unit: ' + error.message, 'error');
     } finally {
         if (confirmBtn) {
-            confirmBtn.disabled = false;
+            confirmBtn.removeAttribute('aria-busy');
             confirmBtn.textContent = 'Duplicate';
         }
     }

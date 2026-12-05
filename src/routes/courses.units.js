@@ -174,8 +174,13 @@ router.post('/:courseId/units/:unitName/duplicate', async (req, res) => {
         }
 
         const { hasPermission } = require('../services/permissions');
-        const hasAccess = await hasPermission(db, user, courseId, 'materials');
-        if (!hasAccess) {
+        // Duplicating copies both unit settings (materials-gated) and
+        // assessment questions (questions-gated), so both permissions are
+        // required - having only one would let e.g. a questions-only TA
+        // silently also clone materials/learning objectives.
+        const hasMaterialsAccess = await hasPermission(db, user, courseId, 'materials');
+        const hasQuestionsAccess = await hasPermission(db, user, courseId, 'questions');
+        if (!hasMaterialsAccess || !hasQuestionsAccess) {
             return res.status(403).json({
                 success: false,
                 message: 'You do not have permission to modify this course'
@@ -201,18 +206,32 @@ router.post('/:courseId/units/:unitName/duplicate', async (req, res) => {
             });
         }
 
-        // The unit's "name" field doubles as its display label whenever no
-        // custom displayName is set (see formatUnitLabel), so instructors see
-        // this exact string. It also has to stay unique - lectures.name is
-        // how every other route looks a unit up - so append a counter if
-        // "Duplicate of X" is already taken (e.g. duplicating the same unit
-        // twice, or duplicating a duplicate).
-        const existingNames = new Set(existingUnits.map(lecture => lecture?.name));
-        const baseNewName = `Duplicate of ${unitName}`;
-        let newUnitName = baseNewName;
+        // "name" is the stable internal identifier every route looks units
+        // up by (and the basis for DOM ids elsewhere), so it must stay in
+        // the plain "Unit N" format - the same numbering logic as
+        // POST /:courseId/units above. "Duplicate of X" is instructor-facing
+        // copy, so it goes in displayName instead, matching the rename
+        // route's convention (PUT /:courseId/units/:unitName/rename).
+        const highestUnitNum = existingUnits.reduce((highest, lecture) => {
+            const match = /\d+/.exec(lecture?.name || '');
+            return match ? Math.max(highest, parseInt(match[0], 10)) : highest;
+        }, 0);
+        const structureUnitsCount = course.courseStructure ? course.courseStructure.totalUnits : 0;
+        const newUnitNum = Math.max(highestUnitNum, structureUnitsCount) + 1;
+        const newUnitName = `Unit ${newUnitNum}`;
+
+        // displayName must stay unique too, since it's what instructors
+        // actually see - append a counter if "Duplicate of X" is already
+        // taken (e.g. duplicating the same unit twice, or a duplicate).
+        const sourceLabel = sourceUnit.displayName || sourceUnit.name;
+        const existingDisplayNames = new Set(
+            existingUnits.map(lecture => lecture?.displayName || lecture?.name)
+        );
+        const baseDisplayName = `Duplicate of ${sourceLabel}`;
+        let newDisplayName = baseDisplayName;
         let suffix = 2;
-        while (existingNames.has(newUnitName)) {
-            newUnitName = `${baseNewName} (${suffix})`;
+        while (existingDisplayNames.has(newDisplayName)) {
+            newDisplayName = `${baseDisplayName} (${suffix})`;
             suffix += 1;
         }
 
@@ -223,6 +242,7 @@ router.post('/:courseId/units/:unitName/duplicate', async (req, res) => {
         }));
         const newUnit = {
             name: newUnitName,
+            displayName: newDisplayName,
             isPublished: false,
             learningObjectives: deepClone(sourceUnit.learningObjectives || []),
             passThreshold: typeof sourceUnit.passThreshold === 'number' ? sourceUnit.passThreshold : 2,
@@ -252,11 +272,11 @@ router.post('/:courseId/units/:unitName/duplicate', async (req, res) => {
             }
         );
 
-        console.log(`Duplicated ${unitName} into ${newUnitName} for course ${courseId} at index ${insertIndex}`);
+        console.log(`Duplicated ${unitName} into ${newUnitName} (${newDisplayName}) for course ${courseId} at index ${insertIndex}`);
 
         res.json({
             success: true,
-            message: `${newUnitName} created from ${unitName}`,
+            message: `${newDisplayName} created from ${sourceLabel}`,
             data: {
                 unit: newUnit,
                 totalUnits: newTotalUnits
