@@ -1808,14 +1808,17 @@ input:checked+.toggle-slider:before {
     flex-shrink: 0;
 }
 
-/* Keeps the course name and unit selector paired as one unit: they wrap
-   onto their own line together on narrow screens instead of the unit
-   selector splitting off below the course name. */
+/* Keeps the course name and unit selector paired as one unit: they move
+   onto their own line together below the heading on narrow screens
+   instead of the unit selector splitting off below the course name.
+   flex-wrap (not nowrap) lets the pair itself stack once the viewport is
+   too narrow for both side by side - nowrap forced the header as wide as
+   both combined, which broke reflow at 320px (#750). */
 .chat-header-course-group {
     display: flex;
     align-items: center;
     gap: 20px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     min-width: 0;
 }
 
