@@ -698,6 +698,13 @@ router.put('/:flagId/details', async (req, res) => {
             });
         }
 
+        if (flagDescription !== undefined && !FlaggedQuestionModel.isValidFlagDescription(flagDescription)) {
+            return res.status(400).json({
+                success: false,
+                message: `flagDescription must be a non-empty string of at most ${FlaggedQuestionModel.MAX_FLAG_DESCRIPTION_LENGTH} characters`
+            });
+        }
+
         const db = req.app.locals.db;
         if (!db) {
             return res.status(503).json({
@@ -709,7 +716,11 @@ router.put('/:flagId/details', async (req, res) => {
         const flag = await loadFlagAndAssertCourseAccess(req, res, flagId);
         if (!flag) return;
 
-        const result = await FlaggedQuestionModel.updateFlagDetails(db, flagId, { flagReason, flagDescription });
+        const user = req.user;
+        const editedBy = user.displayName || user.username;
+        const result = await FlaggedQuestionModel.updateFlagDetails(
+            db, flagId, { flagReason, flagDescription }, editedBy
+        );
 
         if (!result.success) {
             return res.status(400).json({
@@ -718,10 +729,11 @@ router.put('/:flagId/details', async (req, res) => {
             });
         }
 
+        const editedAt = new Date().toISOString();
         res.json({
             success: true,
             message: 'Flag details updated successfully!',
-            data: { flagId, updatedAt: new Date().toISOString() }
+            data: { flagId, updatedAt: editedAt, editedAt, editedBy }
         });
 
     } catch (error) {

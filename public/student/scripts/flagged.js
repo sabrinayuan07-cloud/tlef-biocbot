@@ -174,13 +174,20 @@ function renderStudentFlagItem(flag) {
         </div>
     `;
     
-    // 2. Student Note
+    // 2. Student Note. An instructor can edit the reason/description to
+    // correct a flag that was submitted incorrectly (#756) - show that it
+    // was edited, same as the instructor's own view, so the student doesn't
+    // read an edited description as their own unmodified report.
+    const editedNoticeHtml = flag.editedAt
+        ? `<p class="form-description">Edited by ${escapeHtml(flag.editedBy || 'an instructor')} on ${escapeHtml(formatStudentTimestamp(flag.editedAt))}</p>`
+        : '';
     bodyHtml += `
         <div class="flag-section note-section">
             <h4 class="flag-section-title">Your Report</h4>
             <div class="flag-note">
                 ${escapeHtml(flag.flagDescription)}
             </div>
+            ${editedNoticeHtml}
         </div>
     `;
     

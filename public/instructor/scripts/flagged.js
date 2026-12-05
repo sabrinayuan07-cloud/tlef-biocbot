@@ -1096,18 +1096,25 @@ function createFlagElement(flag) {
     
     // 2. Student Concern - editable (#756): an instructor can correct a flag
     // that was submitted incorrectly (e.g. wrong reason/category) instead of
-    // only being able to resolve/dismiss it as-is.
+    // only being able to resolve/dismiss it as-is. Every card's edit button
+    // would otherwise share the same accessible name ("Edit this flag's
+    // reason and description"), so the hidden text folds in the same
+    // reporter/timestamp context the batch checkbox uses to disambiguate.
+    const editedNoticeHtml = flag.editedAt
+        ? `<p class="form-description">Edited by ${escapeHtml(flag.editedBy || 'an instructor')} on ${escapeHtml(formatTimestamp(flag.editedAt))}</p>`
+        : '';
     bodyHtml += `
         <div class="flag-section note-section">
             <div class="flag-section-header-row">
                 <h4 class="flag-section-title">${concernTitle}</h4>
                 <button type="button" class="edit-flag-btn" id="edit-flag-btn-${flag.flagId}"
                         onclick="showEditFlagForm('${flag.flagId}')"
-                        title="Edit flag reason and description">${Icons.pencil}<span class="visually-hidden">Edit this flag's reason and description</span></button>
+                        title="Edit flag reason and description">${Icons.pencil}<span class="visually-hidden">Edit this flag's reason and description (flag from ${escapeHtml(reporterName)}, ${timestamp})</span></button>
             </div>
             <div class="flag-note" id="flag-note-display-${flag.flagId}">
                 ${escapeHtml(flag.flagDescription)}
             </div>
+            ${editedNoticeHtml}
             <div class="edit-flag-form" id="edit-flag-form-${flag.flagId}" style="display: none;">
                 <div class="form-group">
                     <label for="edit-flag-reason-${flag.flagId}">Reason:</label>
@@ -1117,7 +1124,7 @@ function createFlagElement(flag) {
                 </div>
                 <div class="form-group">
                     <label for="edit-flag-description-${flag.flagId}">Description:</label>
-                    <textarea id="edit-flag-description-${flag.flagId}" class="message-textarea" rows="3">${escapeHtml(flag.flagDescription)}</textarea>
+                    <textarea id="edit-flag-description-${flag.flagId}" class="message-textarea" rows="3" maxlength="2000">${escapeHtml(flag.flagDescription)}</textarea>
                 </div>
                 <div class="form-actions-row">
                     <button type="button" class="action-btn save-flag-edit-btn" onclick="saveFlagEdit('${flag.flagId}')">Save</button>
@@ -1371,10 +1378,14 @@ function showEditFlagForm(flagId) {
     const display = document.getElementById(`flag-note-display-${flagId}`);
     const form = document.getElementById(`edit-flag-form-${flagId}`);
     const editBtn = document.getElementById(`edit-flag-btn-${flagId}`);
+    const reasonSelect = document.getElementById(`edit-flag-reason-${flagId}`);
 
     if (display) display.style.display = 'none';
     if (editBtn) editBtn.style.display = 'none';
     if (form) form.style.display = 'block';
+    // The edit button that had focus is now hidden - send focus into the
+    // form instead of letting it silently drop to <body>.
+    if (reasonSelect) reasonSelect.focus();
 }
 
 /**
@@ -1397,7 +1408,12 @@ function hideEditFlagForm(flagId) {
 
     if (form) form.style.display = 'none';
     if (display) display.style.display = 'block';
-    if (editBtn) editBtn.style.display = 'inline-flex';
+    if (editBtn) {
+        editBtn.style.display = 'inline-flex';
+        // The form (which had focus) is now hidden - return focus to the
+        // button that opened it instead of letting it drop to <body>.
+        editBtn.focus();
+    }
 }
 
 /**
@@ -1413,8 +1429,15 @@ async function saveFlagEdit(flagId) {
         const flagReason = reasonSelect ? reasonSelect.value : undefined;
         const flagDescription = descriptionTextarea ? descriptionTextarea.value.trim() : undefined;
 
-        if (saveButton) saveButton.disabled = true;
-        if (cancelButton) cancelButton.disabled = true;
+        // aria-busy, not disabled - disabling the focused Save button drops
+        // focus to the page immediately, and if the request fails,
+        // re-enabling it afterward doesn't bring focus back.
+        if (saveButton) {
+            if (saveButton.getAttribute('aria-busy') === 'true') return;
+            saveButton.setAttribute('aria-busy', 'true');
+            saveButton.textContent = 'Saving...';
+        }
+        if (cancelButton) cancelButton.setAttribute('aria-busy', 'true');
 
         const response = await fetch(`/api/flags/${flagId}/details`, {
             method: 'PUT',
@@ -1435,16 +1458,25 @@ async function saveFlagEdit(flagId) {
         if (flagIndex !== -1) {
             appState.flags[flagIndex].flagReason = flagReason;
             appState.flags[flagIndex].flagDescription = flagDescription;
+            appState.flags[flagIndex].editedAt = result.data?.editedAt || new Date().toISOString();
+            appState.flags[flagIndex].editedBy = result.data?.editedBy;
         }
 
         applyFilters();
         renderFlaggedContent();
         showSuccessMessage('Flag updated successfully');
+        // renderFlaggedContent() rebuilt this card from scratch, so the
+        // button that had focus is gone - send focus to its replacement
+        // instead of letting it drop to <body>.
+        document.getElementById(`edit-flag-btn-${flagId}`)?.focus();
     } catch (error) {
         console.error('Error updating flag:', error);
         showErrorMessage('Failed to update flag. Please try again.');
-        if (saveButton) saveButton.disabled = false;
-        if (cancelButton) cancelButton.disabled = false;
+        if (saveButton) {
+            saveButton.removeAttribute('aria-busy');
+            saveButton.textContent = 'Save';
+        }
+        if (cancelButton) cancelButton.removeAttribute('aria-busy');
     }
 }
 
