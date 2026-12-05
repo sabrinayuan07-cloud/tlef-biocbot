@@ -870,6 +870,7 @@ test.describe('TA management', () => {
         const body = await res.json();
         expect(body.data.permissions).toEqual({
             materials: true, questions: true, flags: true, roster: true, transcripts: true, settings: true,
+            flashcardSets: true,
         });
         expect(body.data.roleLabel).toBe('fullTA');
     });

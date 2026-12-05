@@ -467,7 +467,7 @@ test.describe('TA authentication and course access', () => {
             taPermissions: {
                 [taId]: {
                     materials: true, questions: true, flags: true, roster: true,
-                    transcripts: true, settings: true,
+                    transcripts: true, settings: true, flashcardSets: true,
                     updatedAt: new Date(),
                 },
             },
@@ -918,7 +918,7 @@ test.describe('TA settings and inactive course display', () => {
             taPermissions: {
                 [taId]: {
                     materials: true, questions: true, flags: true, roster: true,
-                    transcripts: true, settings: true,
+                    transcripts: true, settings: true, flashcardSets: true,
                     updatedAt: new Date(),
                 },
             },
@@ -933,7 +933,7 @@ test.describe('TA settings and inactive course display', () => {
         await expect(page.locator('#selected-course-status')).toHaveText('Inactive');
         const card = page.locator(`.course-card[data-course-id="${COURSE_ID}"]`);
         await expect(card).toContainText('Inactive');
-        // All six permissions granted matches the "Full TA" preset exactly.
+        // All permissions granted matches the "Full TA" preset exactly.
         await expect(card).toContainText('Role: Full TA');
         await expect(page.locator('#my-courses-link')).toBeVisible();
         await expect(page.locator('#student-support-link')).toBeVisible();
@@ -990,7 +990,7 @@ test.describe('TA empty, revoked, and settings-context flows', () => {
             taPermissions: {
                 [taId]: {
                     materials: true, questions: true, flags: true, roster: true,
-                    transcripts: true, settings: true,
+                    transcripts: true, settings: true, flashcardSets: true,
                     updatedAt: new Date(),
                 },
             },
@@ -1354,7 +1354,7 @@ test.describe('TA direct API authorization for documents and settings', () => {
             taPermissions: {
                 [taId]: {
                     materials: true, questions: true, flags: true, roster: true,
-                    transcripts: true, settings: true,
+                    transcripts: true, settings: true, flashcardSets: true,
                     updatedAt: new Date(),
                 },
             },

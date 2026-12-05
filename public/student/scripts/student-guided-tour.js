@@ -348,19 +348,25 @@
         }
 
         user = currentUser;
-        const savedStep = Number.parseInt(localStorage.getItem(storageKey()), 10);
-        stepIndex = Number.isInteger(savedStep) && savedStep >= 0 && savedStep < steps.length
-            ? savedStep
-            : 0;
+        const rawSavedStep = localStorage.getItem(storageKey());
+        const parsedSavedStep = Number.parseInt(rawSavedStep, 10);
+        const hasSavedProgress = rawSavedStep !== null
+            && Number.isInteger(parsedSavedStep) && parsedSavedStep >= 0 && parsedSavedStep < steps.length;
+        stepIndex = hasSavedProgress ? parsedSavedStep : 0;
 
-        // Never force-navigate here: a student who manually clicks a sidebar
-        // tab while mid-walkthrough (rather than the tour's own "Next"
-        // button) would otherwise get bounced straight back to whatever page
-        // the saved step points at, on every single page load, with no way
-        // to leave. Only resume the tour overlay if they happen to already
-        // be on the page the current step expects; otherwise just let them
-        // browse normally and pick the tour back up next time they land here.
         if (!isCorrectPage(steps[stepIndex])) {
+            // A student who manually clicks a sidebar tab while mid-
+            // walkthrough (rather than the tour's own "Next" button) has
+            // real saved progress already - force-navigating here would
+            // bounce them straight back to the saved step's page on every
+            // load, with no way to leave. Let them browse normally instead;
+            // the tour picks back up next time they land on that page.
+            if (hasSavedProgress) return;
+            // No saved progress at all means this is a genuinely brand-new
+            // student who hasn't engaged with the tour yet - funnel them to
+            // its first step rather than leaving them on whatever page they
+            // happened to land on directly.
+            window.location.href = stepUrl(steps[stepIndex].path);
             return;
         }
 
