@@ -28,15 +28,15 @@ const PERMISSION_KEYS = CourseModel.TA_PERMISSION_KEYS;
 const ROLE_PRESETS = {
     grader: {
         materials: false, questions: false, flags: true,
-        roster: true, transcripts: false, settings: false
+        roster: true, transcripts: false, settings: false, flashcardSets: false
     },
     contentTA: {
         materials: true, questions: true, flags: false,
-        roster: false, transcripts: false, settings: false
+        roster: false, transcripts: false, settings: false, flashcardSets: false
     },
     fullTA: {
         materials: true, questions: true, flags: true,
-        roster: true, transcripts: true, settings: true
+        roster: true, transcripts: true, settings: true, flashcardSets: true
     }
 };
 

@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BiocBot - Student Flashcard Sets</title>
+
+    <!-- Favicon - UBC Logo -->
+    <link rel="icon" type="image/x-icon" href="../assets/images/favicon.ico">
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/images/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="../assets/images/favicon-16x16.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="../assets/images/apple-touch-icon.png">
+    <link rel="manifest" href="../assets/images/site.webmanifest">
+
+    <link rel="stylesheet" href="../styles/style.css">
+    <link rel="stylesheet" href="../styles/documents.css">
+    <link rel="stylesheet" href="../styles/student-flashcard-sets.css">
+</head>
+<body class="instructor-app">
+    <p class="skip-link"><a href="#main">Skip to main content</a></p>
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <header class="sidebar">
+            <div class="logo-container">
+                <div class="logo-brand">
+                    <img src="../assets/images/biocbot-mascot-light.png" alt="" aria-hidden="true" class="logo-mascot">
+                    <h2>BiocBot</h2>
+                </div>
+            </div>
+            <nav class="main-nav">
+                <ul>
+                    <!-- Instructor Navigation -->
+                    <li id="instructor-home-nav"><a href="/instructor/home">Home</a></li>
+                    <li id="instructor-chat-nav"><a href="/instructor/chat">Super Chat</a></li>
+                    <li id="instructor-notes-nav"><a href="/instructor/notes">Super Chat Notes</a></li>
+                    <li id="instructor-documents-nav"><a href="/instructor/documents">Course Upload</a></li>
+                    <li id="instructor-flagged-nav"><a href="/instructor/flagged">Flagged Content</a></li>
+                    <li id="nav-student-hub-li"><a href="/instructor/student-hub">Student Hub</a></li>
+                    <li id="instructor-downloads-nav" style="display: none;"><a href="/instructor/downloads">Download Chats</a></li>
+                    <li id="instructor-flashcard-sets-nav" class="active"><a href="/instructor/student-flashcard-sets" aria-current="page">Student Flashcard Sets</a></li>
+                    <li id="instructor-ta-hub-nav"><a href="/instructor/ta-hub">TA Hub</a></li>
+
+                    <!-- TA Navigation -->
+                    <li id="ta-dashboard-nav" style="display: none;"><a href="/ta">Dashboard</a></li>
+                    <li id="ta-courses-nav" style="display: none;"><a href="#" id="ta-my-courses-link">Course Upload</a></li>
+                    <li id="ta-support-nav" style="display: none;"><a href="#" id="ta-student-support-link">Student Flag</a></li>
+                    <li id="ta-flashcard-sets-nav" style="display: none;" class="active"><a href="/instructor/student-flashcard-sets" aria-current="page">Student Flashcard Sets</a></li>
+                </ul>
+            </nav>
+            <div class="account-block">
+                <button type="button" class="account-row" id="account-menu-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu">
+                    <span class="user-avatar" id="user-avatar">I</span>
+                    <span class="account-row-text">
+                        <span class="user-name" id="user-display-name">User Name</span>
+                        <span class="user-role" id="user-role">User Role</span>
+                    </span>
+                    <svg class="account-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </button>
+                <div class="account-menu" id="account-menu" hidden>
+                    <div class="account-menu-email" id="account-menu-email"></div>
+                    <a href="/instructor/settings" class="account-menu-item">Settings</a>
+                    <div class="account-menu-divider" aria-hidden="true"></div>
+                    <a href="#" id="logout-btn" class="account-menu-item">Log out</a>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <header class="sfs-header">
+                <h1 id="main" tabindex="-1">Student Flashcard Sets</h1>
+                <p class="sfs-course-context"><span class="sfs-course-label">Course:</span> <span id="sfs-course-name">Loading course…</span></p>
+            </header>
+
+            <!-- Set list view -->
+            <div id="sfs-list-view">
+                <div class="sfs-list-toolbar">
+                    <button type="button" id="sfs-refresh" class="sfs-refresh-button" aria-label="Refresh" title="Refresh">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path><path d="M16 16h5v5"></path></svg>
+                    </button>
+                </div>
+                <div id="sfs-loading" class="loading-message"><p>Loading student flashcard sets...</p></div>
+                <div id="sfs-empty" class="empty-message" style="display: none;"><p>No student-created flashcard sets yet.</p></div>
+                <div id="sfs-set-list" class="sfs-set-list"></div>
+            </div>
+
+            <!-- Set detail / card moderation view -->
+            <div id="sfs-detail-view" style="display: none;">
+                <div class="sfs-detail-header-actions">
+                    <button type="button" id="sfs-back-to-list" class="sfs-back-button">
+                        <svg viewBox="6 3 12 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                        Back to all sets
+                    </button>
+                    <button type="button" id="sfs-practice-btn" class="primary-button">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                        View
+                    </button>
+                </div>
+                <h2 id="sfs-detail-title"></h2>
+                <p id="sfs-detail-meta" class="sfs-detail-meta"></p>
+                <div id="sfs-card-list" class="sfs-card-list"></div>
+            </div>
+
+            <!-- Practice view: flip through every card in the set, same as the
+                 student flip carousel - instructors see every card regardless
+                 of visibility/flag state. -->
+            <div id="sfs-practice-view" style="display: none;">
+                <button type="button" id="sfs-practice-fullscreen-close" class="sfs-expand-btn sfs-fullscreen-close" aria-label="Exit full screen" title="Exit full screen">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+                <div class="sfs-detail-header-actions">
+                    <button type="button" id="sfs-practice-back" class="sfs-back-button">
+                        <svg viewBox="6 3 12 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                        Back to set
+                    </button>
+                </div>
+                <h2 id="sfs-practice-title" class="sfs-practice-title-centered"></h2>
+
+                <div class="sfs-flip-stage">
+                    <div class="sfs-flip-card-wrap">
+                        <button type="button" id="sfs-practice-flip-card" class="sfs-flip-card" aria-pressed="false">
+                            <span class="sfs-flip-card-inner" id="sfs-practice-flip-card-inner">
+                                <span class="sfs-flip-face sfs-flip-face-front">
+                                    <span id="sfs-practice-content-front" class="sfs-flip-card-text"></span>
+                                </span>
+                                <span class="sfs-flip-face sfs-flip-face-back">
+                                    <span id="sfs-practice-content-back" class="sfs-flip-card-text"></span>
+                                </span>
+                            </span>
+                            <span class="sfs-flip-hint">Click or press Space to flip</span>
+                        </button>
+                        <span class="sfs-flag-icon" id="sfs-practice-flag-btn" role="button" tabindex="0" aria-label="Flag this card" title="Flag this card">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="3"></line></svg>
+                        </span>
+                        <div class="sfs-card-top-actions">
+                            <span class="sfs-speak-icon" id="sfs-practice-speak-btn" role="button" tabindex="0" aria-label="Read term aloud" title="Read term aloud">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                            </span>
+                        </div>
+                    </div>
+                    <span class="sfs-shuffle-toast" id="sfs-practice-shuffle-toast" aria-live="polite"></span>
+                </div>
+                <div class="sfs-flip-bottom-row">
+                    <span class="sfs-flip-bottom-spacer" aria-hidden="true"></span>
+                    <div class="sfs-flip-controls">
+                        <button type="button" id="sfs-practice-prev" class="sfs-flip-nav" aria-label="Previous card">←</button>
+                        <span id="sfs-practice-progress" class="sfs-flip-progress"></span>
+                        <button type="button" id="sfs-practice-next" class="sfs-flip-nav" aria-label="Next card">→</button>
+                    </div>
+                    <div class="sfs-flip-toolbar-icons">
+                        <button type="button" id="sfs-practice-shuffle" class="sfs-expand-btn" aria-label="Shuffle cards" title="Shuffle cards" aria-pressed="false">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+                        </button>
+                        <div class="sfs-settings-wrap">
+                            <button type="button" id="sfs-practice-settings" class="sfs-expand-btn" aria-label="Settings" title="Settings" aria-haspopup="true" aria-expanded="false">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                            </button>
+                            <div class="sfs-settings-menu" id="sfs-practice-settings-menu" style="display: none;" role="menu">
+                                <button type="button" class="sfs-settings-menu-item" id="sfs-practice-restart" role="menuitem">Restart flashcards</button>
+                            </div>
+                        </div>
+                        <button type="button" id="sfs-practice-expand" class="sfs-expand-btn" aria-label="Expand to full screen" title="Expand to full screen">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="8 3 3 3 3 8"></polyline><polyline points="16 3 21 3 21 8"></polyline><polyline points="3 16 3 21 8 21"></polyline><polyline points="16 21 21 21 21 16"></polyline></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Restart confirmation, opened via the settings menu above -->
+            <div id="sfs-practice-restart-confirm-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sfs-practice-restart-confirm-title">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h3 id="sfs-practice-restart-confirm-title">Restart this set?</h3>
+                        <button type="button" class="modal-close" id="sfs-practice-restart-confirm-close" aria-label="Close">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <p>This will take you back to the first card. Your progress in this session will be lost.</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="secondary-button sfs-cancel-button" id="sfs-practice-restart-confirm-cancel">Cancel</button>
+                        <button type="button" class="primary-button" id="sfs-practice-restart-confirm-submit">Restart</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Flag / re-flag form modal -->
+            <div id="sfs-flag-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sfs-flag-modal-title">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h3 id="sfs-flag-modal-title">Flag this card</h3>
+                        <button type="button" class="modal-close" id="sfs-flag-modal-close" aria-label="Close">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <label for="sfs-flag-reason">Reason</label>
+                        <select id="sfs-flag-reason">
+                            <option value="incorrect">Incorrect</option>
+                            <option value="inappropriate">Inappropriate</option>
+                            <option value="unclear">Unclear</option>
+                            <option value="confusing">Confusing</option>
+                            <option value="typo">Typo/Error</option>
+                        </select>
+                        <label for="sfs-flag-note">Note (optional)</label>
+                        <textarea id="sfs-flag-note" rows="3" maxlength="1000" placeholder="Shown to the student author"></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="primary-button" id="sfs-flag-submit">Flag card</button>
+                        <button type="button" class="secondary-button sfs-cancel-button" id="sfs-flag-cancel">Cancel</button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="../common/scripts/icons.js"></script>
+    <!-- The page's events: the pub/sub toolkit's browser bus (UbcPubsub, src/routes/vendor.js) where it is installed -->
+    <script src="../vendor/pubsub.js"></script>
+    <script src="../common/scripts/biocbot-events.js"></script>
+    <script src="../common/scripts/auth.js"></script>
+    <script src="../common/scripts/notifications.js"></script>
+    <script src="scripts/student-flashcard-sets.js"></script>
+</body>
+</html>

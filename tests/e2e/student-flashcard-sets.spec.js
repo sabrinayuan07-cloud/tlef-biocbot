@@ -1,0 +1,449 @@
+// @ts-check
+const { test, expect } = require('./fixtures/monocart');
+const { storageStatePath } = require('./helpers/users');
+
+const COURSE_ID = 'FLASHCARD-SETS-UI-COURSE';
+
+test.describe('student flashcard sets (#696)', () => {
+    test.use({ storageState: storageStatePath('student') });
+
+    test.beforeEach(async ({ page }) => {
+        await page.addInitScript((courseId) => {
+            localStorage.setItem('selectedCourseId', courseId);
+        }, COURSE_ID);
+        await page.route('**/api/quiz/status?**', async route => {
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, enabled: false }) });
+        });
+        await page.route('**/api/flashcards/student?**', async route => {
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) });
+        });
+    });
+
+    test('Class Sets: anonymous author shows as Anonymous, and a card can be reported', async ({ page }) => {
+        await page.route('**/api/student-flashcard-sets/student?**', async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    success: true,
+                    data: [{ setId: 'set1', title: 'Midterm 1', unitNames: ['Unit 1', 'Unit 2'], authorName: 'Anonymous', isOwn: false, cardCount: 1, createdAt: new Date().toISOString() }]
+                })
+            });
+        });
+        await page.route('**/api/student-flashcard-sets/student/set1?**', async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    success: true,
+                    data: {
+                        setId: 'set1', title: 'Midterm 1', description: 'Covers chapters 1-5', unitNames: ['Unit 1', 'Unit 2'], authorName: 'Anonymous',
+                        cards: [{ cardId: 'card1', front: 'What is glycolysis?', back: 'Breakdown of glucose.' }]
+                    }
+                })
+            });
+        });
+
+        let reportPayload = null;
+        await page.route('**/api/student-flashcard-sets/student/set1/cards/card1/report', async route => {
+            reportPayload = route.request().postDataJSON();
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: 'Report sent to the card author' }) });
+        });
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'Class Sets' }).click();
+        await expect(page.getByText('Midterm 1')).toBeVisible();
+        await expect(page.getByText('By Anonymous')).toBeVisible();
+
+        await page.locator('.sfs-set-card').first().click();
+        await expect(page.getByText('What is glycolysis?')).toBeVisible();
+
+        await page.locator('#class-set-report-btn').click();
+        await expect(page.getByRole('heading', { name: 'Report this card' })).toBeVisible();
+        await page.locator('input[name="report-card-reason"][value="confusing"]').check();
+        await page.locator('#report-card-comment').fill('Hard to understand');
+        await page.getByRole('button', { name: 'Submit' }).click();
+
+        await expect.poll(() => reportPayload).toMatchObject({
+            courseId: COURSE_ID,
+            reason: 'confusing',
+            comment: 'Hard to understand'
+        });
+    });
+
+    test('Class Sets: Space flips the card, the report icon is always visible, and Next moves to the next card', async ({ page }) => {
+        await page.route('**/api/student-flashcard-sets/student?**', async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    success: true,
+                    data: [{ setId: 'set1', title: 'Midterm 1', unitNames: ['Unit 1'], authorName: 'Alice', isOwn: false, cardCount: 2, createdAt: new Date().toISOString() }]
+                })
+            });
+        });
+        await page.route('**/api/student-flashcard-sets/student/set1?**', async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    success: true,
+                    data: {
+                        setId: 'set1', title: 'Midterm 1', unitNames: ['Unit 1'], authorName: 'Alice',
+                        cards: [
+                            { cardId: 'card1', front: 'Card one front', back: 'Card one back' },
+                            { cardId: 'card2', front: 'Card two front', back: 'Card two back' }
+                        ]
+                    }
+                })
+            });
+        });
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'Class Sets' }).click();
+        await page.locator('.sfs-set-card').first().click();
+        await expect(page.getByText('Card one front')).toBeVisible();
+
+        // No label text like "Front"/"Back" should be shown.
+        await expect(page.locator('.sfs-flip-card-label')).toHaveCount(0);
+
+        // The report flag icon is visible without hovering.
+        await expect(page.locator('#class-set-report-btn')).toBeVisible();
+        await expect(page.locator('#class-set-report-btn')).toHaveCSS('opacity', '1');
+
+        // Space flips the card, even though focus is on the page body, not the card itself.
+        await page.keyboard.press('Space');
+        await expect(page.getByText('Card one back')).toBeVisible();
+
+        // Next shuffles to the second card.
+        await page.getByRole('button', { name: 'Next card' }).click();
+        await page.waitForTimeout(400);
+        await expect(page.getByText('Card two front')).toBeVisible();
+        await expect(page.locator('#class-set-progress')).toHaveText('2/2');
+    });
+
+    test('My Sets: create a set spanning multiple units', async ({ page }) => {
+        await page.route('**/api/student-flashcard-sets/student/mine?**', async route => {
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) });
+        });
+        await page.route('**/api/courses/' + COURSE_ID, async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    success: true,
+                    data: { lectures: [{ name: 'Unit 1', displayName: 'Unit 1', isPublished: true }, { name: 'Unit 2', displayName: 'Unit 2', isPublished: true }] }
+                })
+            });
+        });
+
+        let createPayload = null;
+        await page.route('**/api/student-flashcard-sets/student', async route => {
+            if (route.request().method() !== 'POST') return route.continue();
+            createPayload = route.request().postDataJSON();
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: 'Flashcard set created', data: {} }) });
+        });
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'My Sets' }).click();
+        await page.getByRole('button', { name: '+ New set' }).click();
+
+        await page.locator('#my-set-title').fill('Midterm 1');
+        await page.locator('#my-set-description').fill('Covers chapters 1-5');
+        await page.locator('#my-set-unit-dropdown-toggle').click();
+        await page.locator('.my-set-unit-picker input[value="Unit 1"]').check();
+        await page.locator('.my-set-unit-picker input[value="Unit 2"]').check();
+        await page.locator('.my-set-card-row .my-set-card-front').fill('Q1');
+        await page.locator('.my-set-card-row .my-set-card-back').fill('A1');
+        await page.getByRole('button', { name: 'Create', exact: true }).click();
+
+        await expect.poll(() => createPayload).toMatchObject({
+            courseId: COURSE_ID,
+            title: 'Midterm 1',
+            description: 'Covers chapters 1-5',
+            unitNames: ['Unit 1', 'Unit 2'],
+            cards: [{ front: 'Q1', back: 'A1' }]
+        });
+    });
+
+    test('My Sets: the "pick a unit"/"add a card" validation toasts auto-dismiss instead of sitting on screen', async ({ page }) => {
+        await page.route('**/api/student-flashcard-sets/student/mine?**', async route => {
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) });
+        });
+        await page.route('**/api/courses/' + COURSE_ID, async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ success: true, data: { lectures: [{ name: 'Unit 1', displayName: 'Unit 1', isPublished: true }] } })
+            });
+        });
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'My Sets' }).click();
+        await page.getByRole('button', { name: '+ New set' }).click();
+
+        // No unit picked yet - the resulting toast has no Dismiss button (it's
+        // not an 'error'/'warning' toast) and clears itself on its own.
+        await page.getByRole('button', { name: 'Create', exact: true }).click();
+        const toast = page.locator('.notification', { hasText: 'Pick at least one unit this set covers' });
+        await expect(toast).toBeVisible();
+        await expect(toast.locator('.notification-close')).toHaveCount(0);
+        await expect(toast).toBeHidden({ timeout: 6000 });
+    });
+
+    test('My Sets: a flagged card shows the instructor\'s note, and editing it autosaves on blur with a toast', async ({ page }) => {
+        await page.route('**/api/student-flashcard-sets/student/mine?**', async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    success: true,
+                    data: [{
+                        setId: 'set1', title: 'My Set', unitNames: ['Unit 1'], isAnonymous: false,
+                        cards: [{
+                            cardId: 'card1', front: 'Wrong term', back: 'Wrong def', visible: false, hiddenByAuthor: false,
+                            flag: { status: 'pending', reason: 'incorrect', note: 'Fix the enzyme name' }, reports: []
+                        }]
+                    }]
+                })
+            });
+        });
+        await page.route('**/api/student-flashcard-sets/student/set1?**', async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    success: true,
+                    data: {
+                        setId: 'set1', title: 'My Set', unitNames: ['Unit 1'], isAnonymous: false,
+                        cards: [{
+                            cardId: 'card1', front: 'Wrong term', back: 'Wrong def', visible: false, hiddenByAuthor: false,
+                            flag: { status: 'pending', reason: 'incorrect', note: 'Fix the enzyme name' }, reports: []
+                        }]
+                    }
+                })
+            });
+        });
+
+        let savedCard = null;
+        await page.route('**/api/student-flashcard-sets/student/set1/cards/card1', async route => {
+            if (route.request().method() !== 'PUT') return route.continue();
+            savedCard = route.request().postDataJSON();
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: 'Card updated', data: { cards: [{ cardId: 'card1', front: 'Correct term', back: 'Wrong def', flag: { status: 'resubmitted' }, reports: [] }] } }) });
+        });
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'My Sets' }).click();
+        await expect(page.locator('.sfs-set-card-title')).toHaveText('My Set');
+
+        await page.locator('.sfs-set-card').first().click();
+        await expect(page.getByText(/flagged this card/)).toBeVisible();
+        await expect(page.getByText(/Fix the enzyme name/)).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Save card' })).toHaveCount(0);
+
+        await page.locator('.my-set-card-front').fill('Correct term');
+        await page.locator('.my-set-card-front').blur();
+
+        await expect.poll(() => savedCard).toMatchObject({ courseId: COURSE_ID, front: 'Correct term' });
+        await expect(page.locator('.notification-message', { hasText: 'My Set, saved' })).toBeVisible();
+    });
+
+    test('My Sets: editing an existing set has no Save button, and the back arrow leaves without a discard prompt', async ({ page }) => {
+        await page.route('**/api/student-flashcard-sets/student/mine?**', async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ success: true, data: [{ setId: 'set1', title: 'My Set', unitNames: ['Unit 1'], isAnonymous: false, cards: [{ cardId: 'card1', front: 'Q1', back: 'A1', visible: true, hiddenByAuthor: false, flag: null, reports: [] }] }] })
+            });
+        });
+        await page.route('**/api/student-flashcard-sets/student/set1?**', async route => {
+            if (route.request().method() === 'PUT') {
+                return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: {} }) });
+            }
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ success: true, data: { setId: 'set1', title: 'My Set', unitNames: ['Unit 1'], isAnonymous: false, cards: [{ cardId: 'card1', front: 'Q1', back: 'A1', visible: true, hiddenByAuthor: false, flag: null, reports: [] }] } })
+            });
+        });
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'My Sets' }).click();
+        await page.locator('.sfs-set-card').first().click();
+
+        await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Create', exact: true })).toBeHidden();
+        await expect(page.getByRole('button', { name: /Delete set/ })).toBeVisible();
+
+        let dialogFired = false;
+        page.once('dialog', async () => { dialogFired = true; });
+        await page.locator('#my-set-title').fill('Changed but autosaved');
+        await page.locator('#my-set-editor-back').click();
+        await page.waitForTimeout(200);
+        expect(dialogFired).toBe(false);
+        await expect(page.locator('#my-sets-list')).toBeVisible();
+    });
+
+    test('My Sets: the set description lives under the title and autosaves on blur', async ({ page }) => {
+        await page.route('**/api/courses/' + COURSE_ID, async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ success: true, data: { lectures: [{ name: 'Unit 1', displayName: 'Unit 1', isPublished: true }] } })
+            });
+        });
+        await page.route('**/api/student-flashcard-sets/student/mine?**', async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ success: true, data: [{ setId: 'set1', title: 'My Set', description: 'Old description', unitNames: ['Unit 1'], isAnonymous: false, cards: [{ cardId: 'card1', front: 'Q1', back: 'A1', visible: true, hiddenByAuthor: false, flag: null, reports: [] }] }] })
+            });
+        });
+        let savedMetaPayload = null;
+        await page.route('**/api/student-flashcard-sets/student/set1*', async route => {
+            if (route.request().method() === 'PUT') {
+                savedMetaPayload = route.request().postDataJSON();
+                return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: {} }) });
+            }
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ success: true, data: { setId: 'set1', title: 'My Set', description: 'Old description', unitNames: ['Unit 1'], isAnonymous: false, cards: [{ cardId: 'card1', front: 'Q1', back: 'A1', visible: true, hiddenByAuthor: false, flag: null, reports: [] }] } })
+            });
+        });
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'My Sets' }).click();
+        await page.locator('.sfs-set-card').first().click();
+
+        await expect(page.locator('#my-set-description')).toHaveValue('Old description');
+
+        await page.locator('#my-set-description').fill('New, better description');
+        await page.locator('#my-set-description').blur();
+
+        await expect.poll(() => savedMetaPayload).toMatchObject({ courseId: COURSE_ID, description: 'New, better description' });
+        await expect(page.locator('.notification-message', { hasText: 'My Set, saved' })).toBeVisible();
+    });
+
+    test('My Sets: the access popup can mark a new set private and anonymous before creating it', async ({ page }) => {
+        await page.route('**/api/student-flashcard-sets/student/mine?**', async route => {
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) });
+        });
+        await page.route('**/api/courses/' + COURSE_ID, async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ success: true, data: { lectures: [{ name: 'Unit 1', displayName: 'Unit 1', isPublished: true }] } })
+            });
+        });
+
+        let createPayload = null;
+        await page.route('**/api/student-flashcard-sets/student', async route => {
+            if (route.request().method() !== 'POST') return route.continue();
+            createPayload = route.request().postDataJSON();
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, message: 'Flashcard set created', data: {} }) });
+        });
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'My Sets' }).click();
+        await page.getByRole('button', { name: '+ New set' }).click();
+
+        await page.locator('#my-set-title').fill('Private Set');
+        await page.locator('#my-set-unit-dropdown-toggle').click();
+        await page.locator('.my-set-unit-picker input[value="Unit 1"]').check();
+        await page.locator('.my-set-card-row .my-set-card-front').fill('Q1');
+        await page.locator('.my-set-card-row .my-set-card-back').fill('A1');
+
+        await page.locator('#my-set-access-pill').click();
+        await expect(page.getByRole('heading', { name: 'Manage access' })).toBeVisible();
+        await page.locator('input[name="sfs-access-visibility"][value="private"]').check();
+        await page.locator('#sfs-access-anonymous').check();
+        await page.getByRole('button', { name: 'Save' }).click();
+        await expect(page.locator('#my-set-access-pill-label')).toHaveText('Visibility: Private');
+
+        await page.getByRole('button', { name: 'Create', exact: true }).click();
+
+        await expect.poll(() => createPayload).toMatchObject({
+            courseId: COURSE_ID,
+            title: 'Private Set',
+            isPrivate: true,
+            isAnonymous: true
+        });
+    });
+
+    test('My Sets: Create and practice launches a flip-card practice view for the new set', async ({ page }) => {
+        await page.route('**/api/student-flashcard-sets/student/mine?**', async route => {
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) });
+        });
+        await page.route('**/api/courses/' + COURSE_ID, async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ success: true, data: { lectures: [{ name: 'Unit 1', displayName: 'Unit 1', isPublished: true }] } })
+            });
+        });
+        await page.route('**/api/student-flashcard-sets/student', async route => {
+            if (route.request().method() !== 'POST') return route.continue();
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    success: true,
+                    message: 'Flashcard set created',
+                    data: {
+                        setId: 'set1', title: 'Practice Set',
+                        cards: [{ cardId: 'c1', front: 'Front A', back: 'Back A', visible: true, hiddenByAuthor: false }]
+                    }
+                })
+            });
+        });
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'My Sets' }).click();
+        await page.getByRole('button', { name: '+ New set' }).click();
+
+        await page.locator('#my-set-title').fill('Practice Set');
+        await page.locator('#my-set-unit-dropdown-toggle').click();
+        await page.locator('.my-set-unit-picker input[value="Unit 1"]').check();
+        await page.locator('.my-set-card-row .my-set-card-front').fill('Front A');
+        await page.locator('.my-set-card-row .my-set-card-back').fill('Back A');
+        await page.getByRole('button', { name: 'Create and practice' }).click();
+
+        await expect(page.getByText('Front A')).toBeVisible();
+        await page.locator('#my-set-practice-flip-card').click();
+        await expect(page.getByText('Back A')).toBeVisible();
+    });
+
+    test('My Sets: "+ New set" is hidden while editing, and Cancel confirms before discarding unsaved changes', async ({ page }) => {
+        await page.route('**/api/student-flashcard-sets/student/mine?**', async route => {
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) });
+        });
+        await page.route('**/api/courses/' + COURSE_ID, async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ success: true, data: { lectures: [{ name: 'Unit 1', displayName: 'Unit 1', isPublished: true }] } })
+            });
+        });
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'My Sets' }).click();
+        await page.getByRole('button', { name: '+ New set' }).click();
+        await expect(page.getByRole('button', { name: '+ New set' })).toBeHidden();
+
+        await page.locator('#my-set-title').fill('Unsaved title');
+
+        let dialogMessage = null;
+        page.once('dialog', async (dialog) => {
+            dialogMessage = dialog.message();
+            await dialog.dismiss();
+        });
+        await page.locator('#my-set-cancel').click();
+        await expect.poll(() => dialogMessage).toMatch(/discard/i);
+        await expect(page.locator('#my-set-editor')).toBeVisible(); // dismissed, so still editing
+
+        page.once('dialog', async (dialog) => { await dialog.accept(); });
+        await page.locator('#my-set-cancel').click();
+        await expect(page.getByRole('button', { name: '+ New set' })).toBeVisible();
+    });
+});

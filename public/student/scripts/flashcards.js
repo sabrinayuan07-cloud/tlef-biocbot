@@ -253,3 +253,51 @@ function waitForFlashcardAuth() {
         setTimeout(resolve, 3000);
     });
 }
+
+// ---------- Tab shell: Instructor Decks / Class Sets / My Sets (#696) ----------
+// Independent of the Instructor Decks logic above (which can return early
+// with no course selected) - the tabs themselves must stay clickable
+// regardless. Class Sets/My Sets are lazy-initialized the first time their
+// tab is opened, not on page load.
+document.addEventListener('DOMContentLoaded', () => {
+    const tabs = [
+        { btn: 'tab-btn-instructor-decks', panel: 'tab-instructor-decks', init: null },
+        { btn: 'tab-btn-class-sets', panel: 'tab-class-sets', init: () => window.ClassFlashcardSets && window.ClassFlashcardSets.init() },
+        { btn: 'tab-btn-my-sets', panel: 'tab-my-sets', init: () => window.MyFlashcardSets && window.MyFlashcardSets.init() }
+    ];
+
+    function activateTab(name) {
+        let initResult;
+        tabs.forEach((tab) => {
+            const isActive = tab.btn === name;
+            const btnEl = document.getElementById(tab.btn);
+            const panelEl = document.getElementById(tab.panel);
+            btnEl.classList.toggle('active', isActive);
+            btnEl.setAttribute('aria-selected', String(isActive));
+            panelEl.style.display = isActive ? '' : 'none';
+            if (isActive && tab.init) initResult = tab.init();
+        });
+        return initResult;
+    }
+
+    tabs.forEach((tab) => {
+        document.getElementById(tab.btn).addEventListener('click', () => activateTab(tab.btn));
+    });
+
+    // Deep link from a flashcard notification (flashcard-notifications.js
+    // sends ?tab=mine&setId=...) - without this, clicking the toast just
+    // lands on the default Instructor Decks tab and the student has to find
+    // the flagged/reported set themselves.
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'mine') {
+        const ready = activateTab('tab-btn-my-sets');
+        const setId = params.get('setId');
+        if (setId) {
+            Promise.resolve(ready).then(() => {
+                if (window.MyFlashcardSets && window.MyFlashcardSets.openSet) {
+                    window.MyFlashcardSets.openSet(setId);
+                }
+            });
+        }
+    }
+});

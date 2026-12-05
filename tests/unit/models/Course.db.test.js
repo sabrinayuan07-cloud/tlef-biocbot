@@ -278,7 +278,7 @@ describe('Course.getTAPermissions / updateTAPermissions', () => {
         });
     });
 
-    const ALL_FALSE = { materials: false, questions: false, flags: false, roster: false, transcripts: false, settings: false };
+    const ALL_FALSE = { materials: false, questions: false, flags: false, roster: false, transcripts: false, settings: false, flashcardSets: false };
 
     test('getTAPermissions defaults to no access (fail-closed) when none are stored on a migrated course', async () => {
         const db = memoryDb({ courses: [{ courseId: 'C1', tas: ['t1'], taPermissionsMigrated: true }] });
@@ -295,7 +295,7 @@ describe('Course.getTAPermissions / updateTAPermissions', () => {
         const db = memoryDb({ courses: [{ courseId: 'C1', tas: ['t1'] }] });
         expect(await Course.getTAPermissions(db, 'C1', 't1')).toEqual({
             success: true,
-            permissions: { materials: true, questions: true, settings: true, transcripts: true, flags: true, roster: true },
+            permissions: { materials: true, questions: true, settings: true, transcripts: true, flags: true, roster: true, flashcardSets: false },
         });
     });
 
@@ -308,7 +308,7 @@ describe('Course.getTAPermissions / updateTAPermissions', () => {
             // canAccessCourses covered materials/questions/settings, and -
             // via the mentalHealthFlags 'courses' bug - transcripts too.
             // canAccessFlags covered flags and (bundled in) roster.
-            permissions: { materials: true, questions: true, settings: true, transcripts: true, flags: false, roster: false },
+            permissions: { materials: true, questions: true, settings: true, transcripts: true, flags: false, roster: false, flashcardSets: false },
         });
     });
 
@@ -321,7 +321,7 @@ describe('Course.getTAPermissions / updateTAPermissions', () => {
         });
         expect(await Course.getTAPermissions(db, 'C1', 't1')).toEqual({
             success: true,
-            permissions: { materials: true, questions: false, flags: true, roster: true, transcripts: false, settings: false },
+            permissions: { materials: true, questions: false, flags: true, roster: true, transcripts: false, settings: false, flashcardSets: false },
         });
     });
 
@@ -345,7 +345,7 @@ describe('Course.getTAPermissions / updateTAPermissions', () => {
 
         const read = await Course.getTAPermissions(db, 'C1', 't1');
         expect(read.success).toBe(true);
-        expect(read.permissions).toEqual({ materials: true, questions: true, settings: true, transcripts: true, flags: false, roster: true });
+        expect(read.permissions).toEqual({ materials: true, questions: true, settings: true, transcripts: true, flags: false, roster: true, flashcardSets: false });
     });
 
     test('two concurrent PUTs on a legacy record do not clobber each other', async () => {
@@ -366,7 +366,7 @@ describe('Course.getTAPermissions / updateTAPermissions', () => {
 
         const read = await Course.getTAPermissions(db, 'C1', 't1');
         expect(read.permissions).toEqual({
-            materials: true, questions: true, settings: true, transcripts: false, flags: true, roster: false,
+            materials: true, questions: true, settings: true, transcripts: false, flags: true, roster: false, flashcardSets: false,
         });
     });
 

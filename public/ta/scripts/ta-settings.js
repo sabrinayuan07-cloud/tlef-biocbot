@@ -231,7 +231,8 @@ function updatePermissionsStatus() {
         flags: 'Flagged Content',
         roster: 'Student Roster',
         transcripts: 'Student Transcripts',
-        settings: 'Course Settings'
+        settings: 'Course Settings',
+        flashcardSets: 'Student Flashcard Sets'
     };
 
     const roleKey = permissions && permissions.roleLabel ? permissions.roleLabel : 'custom';

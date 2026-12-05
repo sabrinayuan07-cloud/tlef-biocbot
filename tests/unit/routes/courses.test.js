@@ -556,7 +556,7 @@ describe('TA removal and permissions', () => {
         const db = taDb();
         const res = await request(app({ db, user: instructor })).put('/C1/ta-permissions/t1').send({ role: 'grader' });
         expect(res.status).toBe(200);
-        expect(res.body.data.permissions).toEqual({ materials: false, questions: false, flags: true, roster: true, transcripts: false, settings: false });
+        expect(res.body.data.permissions).toEqual({ materials: false, questions: false, flags: true, roster: true, transcripts: false, settings: false, flashcardSets: false });
         expect(res.body.data.roleLabel).toBe('grader');
     });
 
@@ -571,7 +571,7 @@ describe('TA removal and permissions', () => {
             .send({ materials: false });
         expect(res.status).toBe(200);
         expect(res.body.data.permissions).toEqual({
-            materials: false, questions: true, settings: true, transcripts: true, flags: true, roster: true,
+            materials: false, questions: true, settings: true, transcripts: true, flags: true, roster: true, flashcardSets: false,
         });
 
         const stored = (await db.collection('courses').findOne({ courseId: 'C1' })).taPermissions.t1;
@@ -588,7 +588,7 @@ describe('TA removal and permissions', () => {
         const db = taDb({ taPermissions: { t1: { canAccessCourses: true, canAccessFlags: true } } });
         const res = await request(app({ db, user: instructor })).put('/C1/ta-permissions/t1').send({ role: 'grader' });
         expect(res.status).toBe(200);
-        expect(res.body.data.permissions).toEqual({ materials: false, questions: false, flags: true, roster: true, transcripts: false, settings: false });
+        expect(res.body.data.permissions).toEqual({ materials: false, questions: false, flags: true, roster: true, transcripts: false, settings: false, flashcardSets: false });
         expect(res.body.data.roleLabel).toBe('grader');
 
         const stored = (await db.collection('courses').findOne({ courseId: 'C1' })).taPermissions.t1;
@@ -601,7 +601,7 @@ describe('TA removal and permissions', () => {
         // legacy-permissions migration - mark it migrated to exercise that path.
         const res = await request(app({ db: taDb({ taPermissionsMigrated: true }), user: ta })).get('/C1/ta-permissions/t1');
         expect(res.status).toBe(200);
-        expect(res.body.data.permissions).toEqual({ materials: false, questions: false, flags: false, roster: false, transcripts: false, settings: false });
+        expect(res.body.data.permissions).toEqual({ materials: false, questions: false, flags: false, roster: false, transcripts: false, settings: false, flashcardSets: false });
         expect(res.body.data.roleLabel).toBe('custom');
         expect((await request(app({ db: taDb({ taPermissionsMigrated: true }), user: ta })).get('/C1/ta-permissions/t2')).status).toBe(403);
     });
@@ -609,14 +609,14 @@ describe('TA removal and permissions', () => {
     test('GET all permissions returns explicit and default values, with a roleLabel, for every TA', async () => {
         const db = taDb({
             tas: ['t1', 't2'],
-            taPermissions: { t1: { materials: false, questions: false, flags: true, roster: true, transcripts: false, settings: false } },
+            taPermissions: { t1: { materials: false, questions: false, flags: true, roster: true, transcripts: false, settings: false, flashcardSets: false } },
             taPermissionsMigrated: true,
         });
         const res = await request(app({ db, user: instructor })).get('/C1/ta-permissions');
         expect(res.status).toBe(200);
         expect(res.body.data.taPermissions).toEqual({
-            t1: { materials: false, questions: false, flags: true, roster: true, transcripts: false, settings: false, roleLabel: 'grader' },
-            t2: { materials: false, questions: false, flags: false, roster: false, transcripts: false, settings: false, roleLabel: 'custom' },
+            t1: { materials: false, questions: false, flags: true, roster: true, transcripts: false, settings: false, flashcardSets: false, roleLabel: 'grader' },
+            t2: { materials: false, questions: false, flags: false, roster: false, transcripts: false, settings: false, flashcardSets: false, roleLabel: 'custom' },
         });
     });
 });
