@@ -41,12 +41,6 @@
                     <li id="super-course-nav-item" style="display: none;"><a href="/student/super-course"><span class="icon"></span> Super Course</a></li>
                     <li class="mobile-only-nav"><a href="#" id="mobile-logout-btn"><span class="icon"></span> Logout</a></li>
                 </ul>
-                <div class="new-session-container">
-                    <button id="new-session-btn" class="new-session-button" title="Start a new chat session">
-                        <span class="new-session-icon">+</span>
-                        New Session
-                    </button>
-                </div>
             </nav>
             <div class="user-info">
                 <div class="user-avatar">S</div>
@@ -62,7 +56,16 @@
         <main class="main-content">
             <!-- Chat Header -->
             <header class="chat-header">
-                <h1 id="main" tabindex="-1">Chat with BiocBot</h1>
+                <!-- Moved here from the sidebar (#769) - it only does anything
+                     useful on this page, so it belongs with the conversation
+                     it starts, not the nav rail every student page shares. -->
+                <div class="chat-header-title-group">
+                    <h1 id="main" tabindex="-1">Chat with BiocBot</h1>
+                    <button id="new-session-btn" class="new-session-button" title="Start a new chat session">
+                        <span class="new-session-icon">+</span>
+                        New Session
+                    </button>
+                </div>
                 <div class="current-course">
                     <span class="course-label">Course:</span>
                     <span class="course-name">Select Course</span>

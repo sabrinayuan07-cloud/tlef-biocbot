@@ -1830,6 +1830,23 @@ input:checked+.toggle-slider:before {
     flex-shrink: 0;
 }
 
+/* Groups the title with the "+ New Session" button moved here from the
+   sidebar (#769), so the two wrap together rather than the button landing
+   on its own line separate from the heading it belongs next to. */
+.chat-header-title-group {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+/* Overrides the sidebar version's full-width/stacked styling (meant for a
+   vertical nav rail) now that the button sits inline in a horizontal
+   header instead. */
+.chat-header-title-group .new-session-button {
+    width: auto;
+}
+
 .current-course {
     display: flex;
     align-items: center;
