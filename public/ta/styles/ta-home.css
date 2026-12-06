@@ -5,7 +5,7 @@
 
 /* Dashboard Layout */
 .dashboard-section {
-    background: white;
+    background: var(--bb-white);
     border-radius: 8px;
     padding: 24px;
     margin-bottom: 24px;
@@ -14,8 +14,8 @@
 
 .dashboard-section h2 {
     margin: 0 0 16px 0;
-    color: #2c3e50;
-    font-size: 1.5rem;
+    color: var(--bb-ink);
+    font-size: var(--bb-text-h3-flip);
     font-weight: 600;
 }
 
@@ -38,24 +38,24 @@
 }
 
 .course-select-control label {
-    color: #495057;
-    font-size: 0.9rem;
+    color: var(--bb-ink-70);
+    font-size: var(--bb-text-card-body);
     font-weight: 600;
 }
 
 .ta-course-select {
     width: 100%;
     min-height: 42px;
-    border: 1px solid #ced4da;
+    border: 1px solid var(--bb-ink-20);
     border-radius: 6px;
     /* background-color, not background shorthand - the latter resets
        background-image too, silently dropping the global select chevron
        (#643/#645). */
-    background-color: white;
-    color: #2c3e50;
+    background-color: var(--bb-white);
+    color: var(--bb-ink);
     padding: 8px 12px;
     padding-right: 34px;
-    font-size: 0.95rem;
+    font-size: var(--bb-text-card-body);
 }
 
 .selected-course-summary {
@@ -64,7 +64,7 @@
     gap: 16px;
     margin-top: 18px;
     padding-top: 18px;
-    border-top: 1px solid #e9ecef;
+    border-top: 1px solid var(--bb-ground-alt);
 }
 
 .selected-course-summary > div {
@@ -74,8 +74,8 @@
 .summary-label {
     display: block;
     margin-bottom: 4px;
-    color: #6c757d;
-    font-size: 0.78rem;
+    color: var(--bb-ink-65);
+    font-size: var(--bb-text-card-kicker);
     font-weight: 700;
     text-transform: uppercase;
 }
@@ -92,15 +92,15 @@
 
 .content-header h1 {
     margin: 0 0 8px 0;
-    color: #2c3e50;
+    color: var(--bb-ink);
     font-size: 2rem;
     font-weight: 700;
 }
 
 .content-header p {
     margin: 0;
-    color: #5f666d;
-    font-size: 1.1rem;
+    color: var(--bb-ink-70);
+    font-size: var(--bb-text-lede);
 }
 
 /* Courses Grid */
@@ -112,8 +112,8 @@
 }
 
 .course-card {
-    background: #f8f9fa;
-    border: 1px solid #e9ecef;
+    background: var(--bb-ground);
+    border: 1px solid var(--bb-ground-alt);
     border-radius: 8px;
     padding: 20px;
     transition: all 0.2s ease;
@@ -123,17 +123,17 @@
 .course-card:hover {
     transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    border-color: #007bff;
+    border-color: var(--bb-steel);
 }
 
 .course-card.selected {
     background: #f4f9ff;
-    border-color: #007bff;
-    box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.12);
+    border-color: var(--bb-steel);
+    box-shadow: 0 0 0 3px rgba(44, 69, 93, 0.12);
 }
 
 .course-card:focus-visible {
-    outline: 3px solid rgba(0, 123, 255, 0.35);
+    outline: 3px solid rgba(44, 69, 93, 0.35);
     outline-offset: 2px;
 }
 
@@ -146,23 +146,23 @@
 
 .course-card h3 {
     margin: 0 0 8px 0;
-    color: #2c3e50;
+    color: var(--bb-ink);
     font-size: 1.25rem;
     font-weight: 600;
 }
 
 .course-card p {
     margin: 0 0 12px 0;
-    color: #6c757d;
-    font-size: 0.9rem;
+    color: var(--bb-ink-65);
+    font-size: var(--bb-text-card-body);
 }
 
 .course-meta {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 0.85rem;
-    color: #6c757d;
+    font-size: var(--bb-text-card-kicker);
+    color: var(--bb-ink-65);
 }
 
 .course-status {
@@ -216,16 +216,16 @@
     width: 100%;
     min-height: 40px;
     margin-top: 16px;
-    border: 1px solid #007bff;
+    border: 1px solid var(--bb-steel);
     border-radius: 6px;
-    background: white;
-    color: #0056b3;
+    background: var(--bb-white);
+    color: var(--bb-steel-dark);
     font-weight: 700;
     cursor: pointer;
 }
 
 .course-card.selected .course-select-button {
-    background: #007bff;
+    background: var(--bb-steel);
     color: white;
 }
 
@@ -233,12 +233,12 @@
 .no-courses-message {
     text-align: center;
     padding: 40px 20px;
-    color: #6c757d;
+    color: var(--bb-ink-65);
 }
 
 .no-courses-message h3 {
     margin: 0 0 8px 0;
-    color: #495057;
+    color: var(--bb-ink-70);
     font-size: 1.25rem;
 }
 
@@ -250,7 +250,7 @@
 .no-courses-message .btn {
     display: inline-block;
     padding: 10px 20px;
-    background: #007bff;
+    background: var(--bb-steel);
     color: white;
     text-decoration: none;
     border-radius: 6px;
@@ -259,7 +259,7 @@
 }
 
 .no-courses-message .btn:hover {
-    background: #0056b3;
+    background: var(--bb-steel-dark);
 }
 
 /* Quick Actions */
@@ -272,8 +272,8 @@
 
 .action-card {
     display: block;
-    background: #f8f9fa;
-    border: 1px solid #e9ecef;
+    background: var(--bb-ground);
+    border: 1px solid var(--bb-ground-alt);
     border-radius: 8px;
     padding: 24px;
     text-decoration: none;
@@ -285,7 +285,7 @@
 .action-card:hover {
     transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    border-color: #007bff;
+    border-color: var(--bb-steel);
     text-decoration: none;
     color: inherit;
 }
@@ -298,15 +298,15 @@
 
 .action-card h3 {
     margin: 0 0 8px 0;
-    color: #2c3e50;
+    color: var(--bb-ink);
     font-size: 1.25rem;
     font-weight: 600;
 }
 
 .action-card p {
     margin: 0;
-    color: #5f666d;
-    font-size: 0.9rem;
+    color: var(--bb-ink-70);
+    font-size: var(--bb-text-card-body);
 }
 
 /* Activity List */
@@ -318,7 +318,7 @@
     display: flex;
     align-items: center;
     padding: 12px 0;
-    border-bottom: 1px solid #e9ecef;
+    border-bottom: 1px solid var(--bb-ground-alt);
 }
 
 .activity-item:last-child {
@@ -329,7 +329,7 @@
     width: 40px;
     height: 40px;
     border-radius: 50%;
-    background: #e9ecef;
+    background: var(--bb-ground-alt);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -343,20 +343,20 @@
 
 .activity-content h4 {
     margin: 0 0 4px 0;
-    color: #2c3e50;
+    color: var(--bb-ink);
     font-size: 1rem;
     font-weight: 500;
 }
 
 .activity-content p {
     margin: 0;
-    color: #6c757d;
-    font-size: 0.9rem;
+    color: var(--bb-ink-65);
+    font-size: var(--bb-text-card-body);
 }
 
 .activity-time {
-    color: #adb5bd;
-    font-size: 0.8rem;
+    color: var(--bb-ink-20);
+    font-size: var(--bb-text-card-kicker);
 }
 
 /* Responsive Design */
@@ -409,8 +409,8 @@
     width: 20px;
     height: 20px;
     margin: -10px 0 0 -10px;
-    border: 2px solid #f3f3f3;
-    border-top: 2px solid #007bff;
+    border: 2px solid var(--bb-ground-alt);
+    border-top: 2px solid var(--bb-steel);
     border-radius: 50%;
     animation: spin 1s linear infinite;
 }
@@ -443,27 +443,27 @@
 .btn {
     display: inline-block;
     padding: 8px 16px;
-    background: #007bff;
+    background: var(--bb-steel);
     color: white;
     text-decoration: none;
     border-radius: 4px;
     border: none;
     cursor: pointer;
-    font-size: 0.9rem;
+    font-size: var(--bb-text-card-body);
     font-weight: 500;
     transition: background-color 0.2s ease;
 }
 
 .btn:hover {
-    background: #0056b3;
+    background: var(--bb-steel-dark);
 }
 
 .btn-secondary {
-    background: #6c757d;
+    background: var(--bb-ink-65);
 }
 
 .btn-secondary:hover {
-    background: #545b62;
+    background: var(--bb-ink-72);
 }
 
 .btn-success {
@@ -486,12 +486,12 @@
 .btn-disabled {
     display: inline-block;
     padding: 8px 16px;
-    background: #e9ecef;
-    color: #6c757d;
+    background: var(--bb-ground-alt);
+    color: var(--bb-ink-65);
     text-decoration: none;
     border-radius: 4px;
-    border: 1px solid #dee2e6;
-    font-size: 0.9rem;
+    border: 1px solid var(--bb-ink-18);
+    font-size: var(--bb-text-card-body);
     font-weight: 500;
     cursor: not-allowed;
     opacity: 0.6;
