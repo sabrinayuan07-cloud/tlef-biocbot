@@ -153,28 +153,12 @@
   background: var(--bb-ground-alt);
 }
 
-.danger-button {
-  background: #c0392b;
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-weight: bold;
-}
-
-.danger-button:hover {
-  background: #a82824;
-}
-
-.secondary-button {
-  background: var(--bb-ink-70);
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 4px;
-  cursor: pointer;
-}
+/* .danger-button and .secondary-button now come from the shared style.css
+   definitions (#781) - this file used to carry its own divergent colors
+   (a different red, square corners, no disabled state) and a solid-gray
+   .secondary-button that didn't match the outline style used everywhere
+   else; style.css already loads before this file on every page that uses
+   it, so no local copy is needed. */
 
 /* Modal */
 .modal-overlay {

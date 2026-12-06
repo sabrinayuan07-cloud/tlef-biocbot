@@ -599,7 +599,7 @@ function createHistoryItem(chat, index) {
     mobileActions.innerHTML = `
         <button class="mobile-action-btn primary" data-action="continue">Continue Chat</button>
         <button class="mobile-action-btn secondary" data-action="download-md" title="Download Markdown">Markdown</button>
-        <button class="mobile-action-btn secondary" data-action="delete">Delete</button>
+        <button class="mobile-action-btn danger" data-action="delete">Delete</button>
     `;
 
     // Mobile Action Listeners

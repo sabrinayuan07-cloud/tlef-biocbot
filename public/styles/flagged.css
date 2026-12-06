@@ -69,21 +69,9 @@
     box-shadow: 0 0 0 3px rgba(44, 69, 93, 0.1);
 }
 
-.refresh-btn {
-    padding: 0.5rem 1rem;
-    background: var(--bb-steel);
-    color: white;
-    border: none;
-    border-radius: 6px;
-    font-size: var(--bb-text-card-kicker);
-    font-weight: 500;
-    cursor: pointer;
-    transition: background-color 0.2s;
-}
-
-.refresh-btn:hover {
-    background: var(--bb-steel-dark);
-}
+/* .refresh-btn now lives in style.css (#781, updated to use --bb-steel to
+   match this file's already-migrated color) - shared by every page, loaded
+   before this file everywhere it's used, so no local copy needed. */
 
 /* Statistics Cards */
 .flag-stats {
@@ -472,6 +460,29 @@
     font-weight: 500;
     cursor: pointer;
     transition: all 0.2s;
+}
+
+/* #781 bugfix: these two had no background/color anywhere - .action-btn
+   only sets layout, so they rendered as plain unstyled text. Colors match
+   the equivalent Mental Health section buttons below (.mh-resolve-btn/
+   .mh-escalate-btn) for the same semantics: Approve opens the approval form
+   (green, a "go ahead" action), Dismiss immediately rejects the flag. */
+.approve-btn {
+    background: #10b981;
+    color: white;
+}
+
+.approve-btn:hover {
+    background: #059669;
+}
+
+.dismiss-btn {
+    background: #dc3545;
+    color: white;
+}
+
+.dismiss-btn:hover {
+    background: #b02a37;
 }
 
 .cancel-btn {

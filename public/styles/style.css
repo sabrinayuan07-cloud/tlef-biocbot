@@ -74,6 +74,56 @@ button,
     background-color: var(--border-color);
 }
 
+/* Single shared definition (#781) - was previously copy-pasted independently
+   in confirm-dialog.css, settings.css, and dashboard.css, each with slightly
+   different colors/radii. Values here match what confirm-dialog.css and
+   settings.css already agreed on, so this is a no-op for those two; only
+   dashboard.css's divergent copy actually changes appearance. */
+.danger-button {
+    background-color: var(--danger-color);
+    color: var(--light-text);
+    border: none;
+    padding: 10px 20px;
+    border-radius: var(--bb-radius);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.2s var(--bb-ease-reveal);
+}
+
+.danger-button:hover:not(:disabled) {
+    background-color: #d32f2f;
+}
+
+.danger-button:disabled {
+    background-color: #ccc;
+    cursor: not-allowed;
+    opacity: 0.7;
+}
+
+/* Shared Refresh button (#781) - previously defined only in flagged.css
+   (instructor/flagged.html, student/flagged.html) with its own --bb-steel
+   blue; instructor/student-hub.html's Refresh used a visually different
+   .btn-small/.btn-secondary combo instead of sharing this class. Moved here
+   so every page that wants a Refresh button gets the exact same look. Uses
+   --bb-steel (not --primary-color) to match flagged.css's already-migrated
+   color instead of regressing it back to the older legacy blue. */
+.refresh-btn {
+    padding: 0.5rem 1rem;
+    background: var(--bb-steel);
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.refresh-btn:hover {
+    background: var(--bb-steel-dark);
+}
+
 /* AI Generation Button */
 .btn-ai {
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);

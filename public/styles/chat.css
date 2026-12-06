@@ -2297,6 +2297,14 @@ input:checked+.toggle-slider:before {
     border-color: var(--danger-color);
 }
 
+/* #781: Delete used to share .secondary with Download Markdown, looking
+   like just another neutral action instead of a destructive one. */
+.mobile-action-btn.danger {
+    background-color: var(--danger-color);
+    color: white;
+    border: none;
+}
+
 /* Responsive design for history page */
 @media (max-width: 768px) {
     .history-container {

@@ -262,10 +262,10 @@
 .btn {
     display: inline-block;
     padding: 10px 20px;
-    background: #007bff;
+    background: var(--primary-color);
     color: white;
     text-decoration: none;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     border: none;
     cursor: pointer;
     font-size: 0.9rem;
@@ -274,25 +274,27 @@
 }
 
 .btn:hover {
-    background: #0056b3;
+    background: var(--accent-color);
 }
 
 .btn-secondary {
-    background: #6c757d;
+    background: transparent;
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
 }
 
 .btn-secondary:hover {
-    background: #545b62;
+    background: var(--border-color);
 }
 
 .btn-outline {
     background: transparent;
-    color: #007bff;
-    border: 1px solid #007bff;
+    color: var(--primary-color);
+    border: 1px solid var(--primary-color);
 }
 
 .btn-outline:hover {
-    background: #007bff;
+    background: var(--primary-color);
     color: white;
 }
 

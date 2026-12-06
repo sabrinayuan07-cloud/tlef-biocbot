@@ -419,13 +419,15 @@
     text-align: center;
 }
 
+/* Colors match the shared .primary-button/.secondary-button in style.css
+   (#781) - used to be an independent teal-blue/solid-gray palette here. */
 .btn-primary {
-    background-color: #2476a8;
+    background-color: var(--primary-color);
     color: white;
 }
 
 .btn-primary:hover {
-    background-color: #2980b9;
+    background-color: var(--accent-color);
     transform: translateY(-1px);
 }
 
@@ -436,12 +438,13 @@
 }
 
 .btn-secondary {
-    background-color: #67797a;
-    color: white;
+    background-color: transparent;
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
 }
 
 .btn-secondary:hover {
-    background-color: #5f666d;
+    background-color: var(--border-color);
     transform: translateY(-1px);
 }
 

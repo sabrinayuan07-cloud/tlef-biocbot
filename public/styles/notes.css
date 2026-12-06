@@ -54,9 +54,12 @@
 .notes-panel.active { display: block; }
 .panel-heading { font-size: 1.05rem; color: var(--bb-steel); margin: 0.5rem 0 1rem 0; }
 
-/* Buttons */
+/* Buttons - colors match the shared .primary-button/.secondary-button/
+   .danger-button in style.css (#781); used to be an independently-defined
+   steel-blue/outline-steel-blue/outline-red palette, inconsistent with the
+   rest of the app's Save/Cancel/destructive buttons. */
 .btn-primary {
-    background: var(--bb-steel);
+    background: var(--primary-color);
     color: #fff;
     border: none;
     padding: 0.6rem 1.1rem;
@@ -65,28 +68,28 @@
     font-size: 0.95rem;
     font-weight: 500;
 }
-.btn-primary:hover { filter: brightness(1.12); }
+.btn-primary:hover { background: var(--accent-color); }
 .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
 .btn-secondary {
     background: transparent;
-    color: var(--bb-steel);
-    border: 1px solid var(--bb-steel);
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
     padding: 0.45rem 0.85rem;
     border-radius: 6px;
     cursor: pointer;
     font-size: 0.85rem;
 }
-.btn-secondary:hover { background: #f0f4f9; }
+.btn-secondary:hover { background: var(--border-color); }
 .btn-danger {
-    background: transparent;
-    color: #b3261e;
-    border: 1px solid #b3261e;
+    background: var(--danger-color);
+    color: #fff;
+    border: none;
     padding: 0.45rem 0.85rem;
     border-radius: 6px;
     cursor: pointer;
     font-size: 0.85rem;
 }
-.btn-danger:hover { background: #fdf0ef; }
+.btn-danger:hover { background: #d32f2f; }
 
 /* Editor */
 .note-editor {
