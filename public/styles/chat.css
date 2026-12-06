@@ -1810,16 +1810,18 @@ input:checked+.toggle-slider:before {
 }
 
 /* Chat Header Styles */
+/* Three-column grid (rather than flex + space-between) so the course
+   badge sits truly centered regardless of how wide the title and the
+   "+ New Session" button on either side of it are (#769 follow-up). */
 .chat-header {
     background-color: var(--background-color);
     padding: 15px 20px;
     border-bottom: 1px solid var(--border-color);
-    display: flex;
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    flex-wrap: wrap;
+    column-gap: 20px;
+    row-gap: 10px;
 }
 
 .chat-header h1 {
@@ -1827,31 +1829,31 @@ input:checked+.toggle-slider:before {
     color: var(--text-color);
     font-size: 22px;
     font-weight: 600;
-    flex-shrink: 0;
+    justify-self: start;
 }
 
-/* Groups the title with the "+ New Session" button moved here from the
-   sidebar (#769), so the two wrap together rather than the button landing
-   on its own line separate from the heading it belongs next to. */
-.chat-header-title-group {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    flex-wrap: wrap;
-}
-
-/* Overrides the sidebar version's full-width/stacked styling (meant for a
-   vertical nav rail) now that the button sits inline in a horizontal
-   header instead. */
-.chat-header-title-group .new-session-button {
+.chat-header .new-session-button {
     width: auto;
+    justify-self: end;
+}
+
+@media (max-width: 768px) {
+    .chat-header {
+        grid-template-columns: 1fr;
+        justify-items: center;
+    }
+
+    .chat-header h1,
+    .chat-header .new-session-button {
+        justify-self: center;
+    }
 }
 
 .current-course {
     display: flex;
     align-items: center;
     gap: 8px;
-    flex-shrink: 0;
+    justify-self: center;
 }
 
 .course-label {
@@ -1870,14 +1872,19 @@ input:checked+.toggle-slider:before {
 }
 
 /* Unit Selection Dropdown Styles */
+/* Docked directly above .chat-input-container so it reads as part of the
+   input row (sitting over where the mode toggle lines up) without actually
+   nesting inside that conditionally-hidden container (#769 follow-up). */
 .unit-selection-container {
     display: flex;
     align-items: center;
     gap: 12px;
     padding: 8px 12px;
+    margin: 0 16px;
     background-color: var(--background-color);
     border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
     max-width: 350px;
     flex-shrink: 0;
 }

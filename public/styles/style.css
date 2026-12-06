@@ -602,6 +602,21 @@ header.sidebar {
     max-width: 300px;
 }
 
+/* .chat-header's rightmost control (New Session/New Chat) sits in this same
+   top-right corner (#769 follow-up: the chat page moved "+ New Session"
+   there). A toast appearing right under a cursor that just clicked that
+   button never gets a mouseleave, so its hover-pause (above) never lets the
+   auto-dismiss timer run - clearing the header's height sidesteps that. */
+body:has(.chat-header) .notification-container {
+    top: 90px;
+}
+
+@media (max-width: 768px) {
+    body:has(.chat-header) .notification-container {
+        top: 180px;
+    }
+}
+
 .notification {
     padding: 12px 16px;
     /* 8px matches the card radius used elsewhere (.unit-section,
