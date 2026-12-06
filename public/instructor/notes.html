@@ -71,7 +71,12 @@
             </div>
 
             <div class="hub-cards">
-                <button type="button" class="hub-card active" data-target="panel-browse" id="card-browse">
+                <!-- No .active class by default (#572) - the browse panel
+                     still shows by default (its own .active, below), but
+                     the card itself shouldn't look pre-selected with a blue
+                     highlight before the instructor has actually clicked
+                     anything. -->
+                <button type="button" class="hub-card" data-target="panel-browse" id="card-browse">
                     <div class="hub-icon"><svg class="icon-inline" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg></div>
                     <h2>Browse shared notes</h2>
                     <p><span class="hub-count" id="notes-count">0 notes</span> added by the department. Read others', manage your own.</p>
