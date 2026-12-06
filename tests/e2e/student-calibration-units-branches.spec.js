@@ -230,7 +230,8 @@ test('renders no-units empty state when course data has no lectures', async ({ p
     await expect(page.locator('#chat-messages')).toContainText('No units published at this time', { timeout: 10_000 });
     await expect(page.locator('#chat-input')).toBeDisabled();
     await expect(page.locator('#send-button')).toBeDisabled();
-    await expect(page.locator('.mode-toggle-container')).toBeHidden();
+    await expect(page.locator('.mode-toggle-container')).toHaveClass(/chat-control-disabled/);
+    await expect(page.locator('#mode-toggle-checkbox')).toBeDisabled();
 });
 
 test('clears stale selected course when published-unit course lookup returns 404', async ({ page }) => {
