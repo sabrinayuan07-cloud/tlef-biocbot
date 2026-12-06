@@ -469,15 +469,19 @@ function getCurrentSessionId(chatData) {
  */
 function shouldCreateNewSession(chatData) {
     // Check if assessment is currently being taken (chat input disabled)
-    const chatInputContainer = document.querySelector('.chat-input-container');
-    if (!chatInputContainer) {
+    const chatInput = document.getElementById('chat-input');
+    if (!chatInput) {
         return false;
     }
 
     // An assessment is part of one chat session, even though its input is
-    // hidden. Only request a new ID when neither the collected snapshot nor
-    // the course/unit session key already identifies that session.
-    if (chatInputContainer.style.display === 'none') {
+    // disabled meanwhile. #769: .chat-input-container itself is never hidden
+    // anymore, and disabled alone is ambiguous (the message cap and "no
+    // units published" also disable it) - blockReason narrows this to
+    // specifically an assessment in progress.
+    // Only request a new ID when neither the collected snapshot nor the
+    // course/unit session key already identifies that session.
+    if (chatInput.disabled && chatInput.dataset.blockReason === 'assessment') {
         const studentId = chatData?.metadata?.studentId;
         const courseId = chatData?.metadata?.courseId;
         const unitName = chatData?.metadata?.unitName;

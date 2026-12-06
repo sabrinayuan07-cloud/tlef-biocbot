@@ -419,7 +419,7 @@ test('returning after session inactivity starts a fresh assessment for the same 
 
     await expect(page.locator('#chat-messages')).not.toContainText(savedMessage);
     await expect(page.locator('#chat-messages')).toContainText('Fresh assessment after inactivity?');
-    await expect(page.locator('#chat-input')).toBeHidden();
+    await expect(page.locator('#chat-input')).toBeDisabled();
 });
 
 test('expires a session while the page remains visible and focused', async ({ page }) => {
@@ -451,7 +451,7 @@ test('expires a session while the page remains visible and focused', async ({ pa
 
     await expect(page.locator('#chat-messages')).not.toContainText(savedMessage);
     await expect(page.locator('#chat-messages')).toContainText('Focused-page assessment restart?');
-    await expect(page.locator('#chat-input')).toBeHidden();
+    await expect(page.locator('#chat-input')).toBeDisabled();
 });
 
 test('loads API fallback questions when selected unit has no embedded questions', async ({ page }) => {

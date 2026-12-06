@@ -174,35 +174,7 @@ function showNoQuestionsMessage() {
         updateModeToggleUI(localStorage.getItem('studentMode') || 'tutor');
     }
 
-    // Show chat input container but disable the input
-    const chatInputContainer = document.querySelector('.chat-input-container');
-    if (chatInputContainer) {
-        chatInputContainer.style.display = 'block';
-    }
-
-    // Disable the chat input field - make it not typable
-    const chatInput = document.getElementById('chat-input');
-    if (chatInput) {
-        chatInput.disabled = true;
-        chatInput.placeholder = 'No units published - chat unavailable';
-        chatInput.classList.add('disabled-input');
-        chatInput.style.cursor = 'not-allowed';
-    }
-
-    // Disable the send button
-    const sendButton = document.getElementById('send-button');
-    if (sendButton) {
-        sendButton.disabled = true;
-        sendButton.classList.add('disabled-button');
-        sendButton.style.cursor = 'not-allowed';
-        sendButton.style.opacity = '0.6';
-    }
-
-    // Hide mode toggle since chat is disabled
-    const modeToggleContainer = document.querySelector('.mode-toggle-container');
-    if (modeToggleContainer) {
-        modeToggleContainer.style.display = 'none';
-    }
+    disableChatInput('No units published - chat unavailable', 'no-units');
 
     // Add message to chat with the specified text
     const noQuestionsMessage = document.createElement('div');
@@ -408,28 +380,13 @@ function showUnitSelectionDropdown(publishedUnits) {
                          sessionStorage.getItem('isContinuingChat') === 'true' || 
                          window.autoContinued;
     
-    // Hide chat input and mode toggle until assessment is completed
+    // Disable the message box and mode toggle until assessment is completed
     // BUT ONLY if we are NOT loading from history or auto-continuing a chat
     // If we are loading history, the chat is already established so we need the input
     if (!isHistoryLoad) {
-        const chatInputContainer = document.querySelector('.chat-input-container');
-        if (chatInputContainer) {
-            chatInputContainer.style.display = 'none';
-        }
-        const modeToggleContainer = document.querySelector('.mode-toggle-container');
-        if (modeToggleContainer) {
-            modeToggleContainer.style.display = 'none';
-        }
+        disableChatInput('Select a unit above to start chatting', 'unit-pending');
     } else {
-        // Explicitly ensure they are visible for history loads
-        const chatInputContainer = document.querySelector('.chat-input-container');
-        if (chatInputContainer) {
-            chatInputContainer.style.display = 'block';
-        }
-        const modeToggleContainer = document.querySelector('.mode-toggle-container');
-        if (modeToggleContainer) {
-            modeToggleContainer.style.display = 'flex';
-        }
+        enableChatInput();
     }
 }
 
@@ -482,15 +439,10 @@ async function loadQuestionsForSelectedUnit(unitName) {
         // bypassed the auto-continue guard above.
         window.forceFreshAssessment = false;
 
-        // Hide chat input and mode toggle when starting new assessment
-        const chatInputContainer = document.querySelector('.chat-input-container');
-        // Do not hide input if we are loading from history and just checking units
-        if (chatInputContainer && !window.loadingFromHistory && !sessionStorage.getItem('isContinuingChat')) {
-            chatInputContainer.style.display = 'none';
-        }
-        const modeToggleContainer = document.querySelector('.mode-toggle-container');
-        if (modeToggleContainer && !window.loadingFromHistory && !sessionStorage.getItem('isContinuingChat')) {
-            modeToggleContainer.style.display = 'none';
+        // Disable chat input and mode toggle when starting new assessment
+        // Do not disable if we are loading from history and just checking units
+        if (!window.loadingFromHistory && !sessionStorage.getItem('isContinuingChat')) {
+            disableChatInput('Complete the assessment above before chatting', 'assessment');
         }
 
         // Get current course ID from localStorage
@@ -745,17 +697,8 @@ function startAssessmentWithQuestions(questions, passThreshold = 0) {
 
 
 
-    // Hide chat input during assessment
-    const chatInputContainer = document.querySelector('.chat-input-container');
-    if (chatInputContainer) {
-        chatInputContainer.style.display = 'none';
-    }
-
-    // Hide mode toggle during assessment
-    const modeToggleContainer = document.querySelector('.mode-toggle-container');
-    if (modeToggleContainer) {
-        modeToggleContainer.style.display = 'none';
-    }
+    // Disable chat input during assessment
+    disableChatInput('Complete the assessment above before chatting', 'assessment');
 
     // Get chat messages container (needed for both clearing and adding messages)
     const chatMessages = document.getElementById('chat-messages');

@@ -874,12 +874,6 @@ function enableChatInput() {
     // Clear the noPublishedUnits flag since units are now available
     window.noPublishedUnits = false;
 
-    // Show chat input container
-    const chatInputContainer = document.querySelector('.chat-input-container');
-    if (chatInputContainer) {
-        chatInputContainer.style.display = 'block';
-    }
-
     // Re-enable the chat input field
     const chatInput = document.getElementById('chat-input');
     if (chatInput) {
@@ -887,6 +881,7 @@ function enableChatInput() {
         chatInput.placeholder = 'Type your message here...';
         chatInput.classList.remove('disabled-input');
         chatInput.style.cursor = 'text';
+        delete chatInput.dataset.blockReason;
     }
 
     // Re-enable the send button
@@ -901,6 +896,46 @@ function enableChatInput() {
     // Show mode toggle
     const modeToggleContainer = document.querySelector('.mode-toggle-container');
     if (modeToggleContainer) {
-        modeToggleContainer.style.display = 'block';
+        modeToggleContainer.style.display = 'flex';
+    }
+}
+
+/**
+ * Disable chat input (message box + send button) and hide the mode toggle,
+ * for whenever chat isn't available yet - mid-assessment, no unit chosen,
+ * no units published, or the message cap.
+ *
+ * .chat-input-container itself is never hidden (#769): Select Unit lives
+ * inside it, next to the mode toggle, and it's the one control that has to
+ * stay reachable no matter what else chat is blocked on - a student can't
+ * pick their first unit for a course if the only thing that lets them do
+ * that is hidden until they've already picked one.
+ * @param {string} [placeholderText]
+ * @param {string} [reason] - Tags why, so other code (e.g. shouldCreateNewSession
+ *   in student-session.js) can tell an in-progress assessment apart from the
+ *   other reasons chat might be disabled, now that they all look the same
+ *   from the outside (a disabled input) instead of a hidden container.
+ */
+function disableChatInput(placeholderText = 'Chat is not available right now', reason = '') {
+    const chatInput = document.getElementById('chat-input');
+    if (chatInput) {
+        chatInput.disabled = true;
+        chatInput.placeholder = placeholderText;
+        chatInput.classList.add('disabled-input');
+        chatInput.style.cursor = 'not-allowed';
+        chatInput.dataset.blockReason = reason;
+    }
+
+    const sendButton = document.getElementById('send-button');
+    if (sendButton) {
+        sendButton.disabled = true;
+        sendButton.classList.add('disabled-button');
+        sendButton.style.cursor = 'not-allowed';
+        sendButton.style.opacity = '0.6';
+    }
+
+    const modeToggleContainer = document.querySelector('.mode-toggle-container');
+    if (modeToggleContainer) {
+        modeToggleContainer.style.display = 'none';
     }
 }
