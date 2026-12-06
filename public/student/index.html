@@ -79,19 +79,6 @@
                     <!-- Initial State - Will be replaced by JS -->
                 </div>
 
-                <!-- Unit Selection Dropdown (moved here from the chat header, #769
-                     follow-up, to sit visually next to the mode toggle). This has to
-                     stay a sibling of .chat-input-container, not nested inside it:
-                     that container starts display:none until a unit is chosen, and
-                     this dropdown is what the student uses to make that first choice -
-                     nesting it inside would hide the only control that reveals it. -->
-                <div class="unit-selection-container" id="unit-selection-container" style="display: none;">
-                    <label for="unit-select" class="unit-label">Select Unit:</label>
-                    <select id="unit-select" class="unit-select">
-                        <option value="">Choose a unit...</option>
-                    </select>
-                </div>
-
                 <!-- Chat Input Area -->
                 <div class="chat-input-container">
                     <div class="chat-disclaimer">
@@ -110,6 +97,19 @@
                                 </div>
                                 <span class="mode-label tutor-label active">Tutor</span>
                             </div>
+                        </div>
+                        <!-- Unit Selection Dropdown (moved here from the chat header,
+                             #769 follow-up, to sit next to the mode toggle). Safe to
+                             nest inside .chat-input-container now: that container is
+                             never hidden anymore (disableChatInput/enableChatInput in
+                             student-chat-core.js disable the input/button instead), so
+                             this dropdown - the only control that can make a student's
+                             first unit choice for a course - stays reachable. -->
+                        <div class="unit-selection-container" id="unit-selection-container" style="display: none;">
+                            <label for="unit-select" class="unit-label">Select Unit:</label>
+                            <select id="unit-select" class="unit-select">
+                                <option value="">Choose a unit...</option>
+                            </select>
                         </div>
                         <button type="submit" id="send-button" aria-label="Send message">&uarr;</button>
                     </form>

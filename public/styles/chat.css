@@ -1872,19 +1872,16 @@ input:checked+.toggle-slider:before {
 }
 
 /* Unit Selection Dropdown Styles */
-/* Docked directly above .chat-input-container so it reads as part of the
-   input row (sitting over where the mode toggle lines up) without actually
-   nesting inside that conditionally-hidden container (#769 follow-up). */
+/* Sits inline in the input row, to the right of the mode toggle (#769
+   follow-up). */
 .unit-selection-container {
     display: flex;
     align-items: center;
     gap: 12px;
     padding: 8px 12px;
-    margin: 0 16px;
     background-color: var(--background-color);
     border: 1px solid var(--border-color);
-    border-bottom: none;
-    border-radius: 8px 8px 0 0;
+    border-radius: 8px;
     max-width: 350px;
     flex-shrink: 0;
 }

@@ -289,10 +289,7 @@ function loadChatData(chatData, onLoaded) {
 
                     
                     // Disable chat input during assessment
-                    const chatInputContainer = document.querySelector('.chat-input-container');
-                    if (chatInputContainer) {
-                        chatInputContainer.style.display = 'none';
-                    }
+                    disableChatInput('Complete the assessment above before chatting', 'assessment');
 
                     // Show the next question
                     // Use a small delay to ensure DOM is ready
@@ -361,21 +358,15 @@ function loadChatData(chatData, onLoaded) {
                     // Update course display (loadCourseData handles UI updates)
                     loadCourseData(chatData.metadata.courseId, false);
                 }
-            } else {
-                // Ensure chat input is visible if no course context to restore
-                const chatInputContainer = document.querySelector('.chat-input-container');
-                if (chatInputContainer) {
-                    chatInputContainer.style.display = 'block';
-                }
             }
 
-            // Ensure chat input and mode toggle are visible (enable chat) IF we are not in an assessment
+            // Enable chat input IF we are not in an assessment
             // Check if assessment is in progress (defined in the block above)
-            const isAssessmentInProgress = window.currentCalibrationQuestions && 
-                                          window.currentCalibrationQuestions.length > 0 && 
-                                          window.studentAnswers && 
+            const isAssessmentInProgress = window.currentCalibrationQuestions &&
+                                          window.currentCalibrationQuestions.length > 0 &&
+                                          window.studentAnswers &&
                                           window.studentAnswers.length < window.currentCalibrationQuestions.length;
-            
+
             // Check if this loaded session has hit the message cap
             const regularChatMsgCount = chatData.messages.filter(msg =>
                 (msg.type === 'user' || msg.type === 'bot') && msg.messageType === 'regular-chat'
@@ -383,64 +374,13 @@ function loadChatData(chatData, onLoaded) {
             const isSessionAtCap = regularChatMsgCount >= 40;
 
             if (!isAssessmentInProgress) {
-
-                enableChatInput();
-
-                // Force show input container regardless of enableChatInput logic
-                const chatInputContainer = document.querySelector('.chat-input-container');
-                if (chatInputContainer) {
-                    chatInputContainer.style.display = 'block';
-                    // Ensure input itself is enabled
-                    const chatInput = document.getElementById('chat-input');
-                    if (chatInput) {
-                        chatInput.disabled = false;
-                        chatInput.style.cursor = 'text';
-                        chatInput.classList.remove('disabled-input');
-                        chatInput.placeholder = 'Type your message here...';
-                    }
-                    const sendButton = document.getElementById('send-button');
-                    if (sendButton) {
-                        sendButton.disabled = false;
-                        sendButton.style.cursor = 'pointer';
-                        sendButton.classList.remove('disabled-button');
-                        sendButton.style.opacity = '1';
-                    }
-                }
-
-                // Also ensure mode toggle is visible if not in assessment
-                const modeToggleContainer = document.querySelector('.mode-toggle-container');
-                if (modeToggleContainer) {
-                    modeToggleContainer.style.display = 'flex';
-                }
-
-                // If session is capped, disable chat input after enabling it
                 if (isSessionAtCap) {
-                    const chatInput = document.getElementById('chat-input');
-                    if (chatInput) {
-                        chatInput.disabled = true;
-                        chatInput.placeholder = 'This session has reached the 40-message limit. Please start a new session.';
-                        chatInput.classList.add('disabled-input');
-                        chatInput.style.cursor = 'not-allowed';
-                    }
-                    const sendButton = document.getElementById('send-button');
-                    if (sendButton) {
-                        sendButton.disabled = true;
-                        sendButton.classList.add('disabled-button');
-                        sendButton.style.cursor = 'not-allowed';
-                        sendButton.style.opacity = '0.5';
-                    }
+                    disableChatInput('This session has reached the 40-message limit. Please start a new session.', 'message-cap');
+                } else {
+                    enableChatInput();
                 }
             } else {
-
-                // Explicitly hide them just in case
-                const chatInputContainer = document.querySelector('.chat-input-container');
-                if (chatInputContainer) {
-                    chatInputContainer.style.display = 'none';
-                }
-                const modeToggleContainer = document.querySelector('.mode-toggle-container');
-                if (modeToggleContainer) {
-                    modeToggleContainer.style.display = 'none';
-                }
+                disableChatInput('Complete the assessment above before chatting', 'assessment');
             }
 
 
