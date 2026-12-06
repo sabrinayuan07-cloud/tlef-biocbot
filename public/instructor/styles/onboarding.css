@@ -1188,6 +1188,8 @@ fieldset.radio-group-fieldset {
 }
 
 .upload-icon {
+  display: inline-flex;
+  align-items: center;
   font-size: var(--bb-text-h2-sub);
   color: var(--bb-ink-70);
 }
