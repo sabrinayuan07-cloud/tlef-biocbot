@@ -1674,6 +1674,23 @@ input:checked+.toggle-slider:before {
     box-shadow: 0 0 0 8px rgba(var(--primary-color-rgb, 74, 144, 226), 0.1);
 }
 
+/* Mid-assessment (and the other reasons chat is blocked), the mode toggle
+   stays in place rather than disappearing (#769) - this is its disabled
+   look, matching the opacity/cursor treatment already used for
+   .disabled-input/.disabled-button. */
+.mode-toggle-container.chat-control-disabled {
+    opacity: 0.6;
+}
+
+.mode-toggle-container.chat-control-disabled .toggle-switch,
+.mode-toggle-container.chat-control-disabled .toggle-slider {
+    cursor: not-allowed;
+}
+
+.mode-toggle-container.chat-control-disabled .toggle-slider:hover {
+    box-shadow: none;
+}
+
 /* Short Answer Input Styles */
 .calibration-short-answer {
     display: flex;
@@ -1905,6 +1922,13 @@ input:checked+.toggle-slider:before {
     transition: all 0.2s ease;
     /* Shared padding above is too tight for the global select chevron (#643). */
     padding-right: 34px;
+}
+
+/* Locked for the duration of an assessment (#769) - stays in place, just
+   unusable, same as the rest of the input row. */
+.unit-select:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 .unit-select:hover {
