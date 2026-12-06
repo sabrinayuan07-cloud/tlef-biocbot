@@ -1507,6 +1507,14 @@ li.objective-display-item > .objective-display-row {
 
 .upload-file-btn .upload-icon {
     font-size: 20px;
+    /* The base .upload-icon rule's margin-bottom (meant for a standalone
+       icon stacked above other content) only gets overridden here on
+       font-size, so that bottom-only margin was still skewing this flex
+       row's centering upward. inline-flex centers the icon directly,
+       independent of any margin. */
+    display: inline-flex;
+    align-items: center;
+    margin-bottom: 0;
 }
 
 /* The "<- Back" control above the file-upload/paste-content sections
