@@ -361,7 +361,16 @@ function addStudentPreviewNavItem() {
             previewOptions.hidden = false;
             previewLink.setAttribute('aria-expanded', 'true');
             previewLink.textContent = 'Open as Student';
-            skipTutorialToggle.focus();
+            // Skip terms agreement sits below Skip tutorial, and the nav
+            // scrolls internally (.main-nav { overflow-y: auto }), so it's
+            // easy to miss without this (#719 follow-up). Scrolling the
+            // last option (skip terms) to the bottom edge, rather than the
+            // whole options block to "nearest", is what actually guarantees
+            // it clears the fold on a short viewport. preventScroll stops
+            // the focus() call below from immediately scrolling skip
+            // tutorial back into view and undoing this.
+            skipTermsToggle.closest('.student-preview-option').scrollIntoView({ behavior: 'smooth', block: 'end' });
+            skipTutorialToggle.focus({ preventScroll: true });
             return;
         }
 
