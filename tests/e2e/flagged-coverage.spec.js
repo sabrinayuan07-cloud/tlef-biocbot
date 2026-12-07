@@ -154,6 +154,7 @@ async function installFlaggedRoutes(page, options = {}) {
      * @type {{
      *   responsePayloads: Array<{ flagId: string, body: Record<string, any> }>,
      *   statusPayloads: Array<{ flagId: string, body: Record<string, any> }>,
+     *   detailsPayloads: Array<{ flagId: string, body: Record<string, any> }>,
      *   deletes: string[],
      *   mhActions: Array<{ flagId: string, action: string }>,
      * }}
@@ -161,6 +162,7 @@ async function installFlaggedRoutes(page, options = {}) {
     const captured = {
         responsePayloads: [],
         statusPayloads: [],
+        detailsPayloads: [],
         deletes: [],
         mhActions: [],
     };
@@ -264,6 +266,19 @@ async function installFlaggedRoutes(page, options = {}) {
                 return;
             }
             await route.fulfill({ json: { success: options.statusUpdateSuccess !== false, message: 'ok' } });
+            return;
+        }
+
+        const flagDetailsMatch = pathname.match(/^\/api\/flags\/([^/]+)\/details$/);
+        if (flagDetailsMatch && method === 'PUT') {
+            captured.detailsPayloads.push({ flagId: flagDetailsMatch[1], body: request.postDataJSON() });
+            await route.fulfill({
+                json: {
+                    success: true,
+                    message: 'ok',
+                    data: { flagId: flagDetailsMatch[1], editedAt: new Date().toISOString(), editedBy: 'Cov Instructor' },
+                },
+            });
             return;
         }
 
@@ -630,6 +645,85 @@ test.describe('flagged.js — instructor render & moderation', () => {
 
         await expect(card.locator('.dismiss-btn')).toBeEnabled({ timeout: 10_000 });
         await expect(page.locator('.notification.notification-error')).toBeVisible({ timeout: 10_000 });
+    });
+
+    test('edit flow: saving shows who edited it and returns focus to the edit button', async ({ page }) => {
+        const captured = await installFlaggedRoutes(page, {
+            flags: [buildFlag({ flagId: 'flag_edit' })],
+        });
+
+        await page.goto(`/instructor/flagged?courseId=${COURSE_ID}`);
+        const card = page.locator('[data-flag-id="flag_edit"]');
+        await expect(card).toBeVisible({ timeout: 15_000 });
+
+        await page.locator('#edit-flag-btn-flag_edit').click();
+        await expect(page.locator('#edit-flag-reason-flag_edit')).toBeFocused();
+        await page.locator('#edit-flag-description-flag_edit').fill('The answer key is wrong.');
+        await card.locator('.save-flag-edit-btn').click();
+
+        await expect(card.locator('.note-section > .form-description')).toHaveText('Edited by Cov Instructor • Just now', { timeout: 10_000 });
+        await expect(page.locator('#edit-flag-btn-flag_edit')).toBeFocused();
+        expect(captured.detailsPayloads).toHaveLength(1);
+        expect(captured.detailsPayloads[0].body).toEqual({ flagReason: 'unclear', flagDescription: 'The answer key is wrong.' });
+    });
+
+    test('edit flow: when the new reason leaves the current filter, focus moves to the next card, then to the empty message', async ({ page }) => {
+        await installFlaggedRoutes(page, {
+            flags: [
+                buildFlag({ flagId: 'flag_first' }),
+                buildFlag({ flagId: 'flag_second' }),
+            ],
+        });
+
+        await page.goto(`/instructor/flagged?courseId=${COURSE_ID}`);
+        await expect(page.locator('[data-flag-id="flag_first"]')).toBeVisible({ timeout: 15_000 });
+        await page.locator('#flag-type-filter').selectOption('unclear');
+        await expect(page.locator('.flag-card')).toHaveCount(2);
+
+        // First card leaves the "Unclear" filter: focus goes to the card that took its place.
+        await page.locator('#edit-flag-btn-flag_first').click();
+        await page.locator('#edit-flag-reason-flag_first').selectOption('typo');
+        await page.locator('[data-flag-id="flag_first"] .save-flag-edit-btn').click();
+
+        await expect(page.locator('[data-flag-id="flag_first"]')).toHaveCount(0, { timeout: 10_000 });
+        await expect(page.locator('.success-toast').last()).toHaveText('Flag updated. It no longer matches the current filter.');
+        await expect(page.locator('#edit-flag-btn-flag_second')).toBeFocused();
+
+        // Last card leaves too: focus goes to the "no flagged content" message.
+        await page.locator('#edit-flag-btn-flag_second').click();
+        await page.locator('#edit-flag-reason-flag_second').selectOption('typo');
+        await page.locator('[data-flag-id="flag_second"] .save-flag-edit-btn').click();
+
+        await expect(page.locator('.flag-card')).toHaveCount(0, { timeout: 10_000 });
+        await expect(page.locator('#empty-state p')).toBeVisible();
+        await expect(page.locator('#empty-state p')).toBeFocused();
+    });
+
+    test('edit flow guards: an empty description is not sent, and saving with no changes does not mark the flag as edited', async ({ page }) => {
+        const captured = await installFlaggedRoutes(page, {
+            flags: [buildFlag({ flagId: 'flag_guard' })],
+        });
+
+        await page.goto(`/instructor/flagged?courseId=${COURSE_ID}`);
+        const card = page.locator('[data-flag-id="flag_guard"]');
+        await expect(card).toBeVisible({ timeout: 15_000 });
+
+        // Empty description: error message, focus on the field, no request.
+        await page.locator('#edit-flag-btn-flag_guard').click();
+        await page.locator('#edit-flag-description-flag_guard').fill('   ');
+        await card.locator('.save-flag-edit-btn').click();
+        await expect(page.locator('.notification.notification-error')).toContainText('Please enter a description before saving.');
+        await expect(page.locator('#edit-flag-description-flag_guard')).toBeFocused();
+        await expect(page.locator('#edit-flag-form-flag_guard')).toBeVisible();
+        expect(captured.detailsPayloads).toHaveLength(0);
+
+        // Back to the original text: nothing changed, so the form just closes.
+        await page.locator('#edit-flag-description-flag_guard').fill('I do not understand this question.');
+        await card.locator('.save-flag-edit-btn').click();
+        await expect(page.locator('#edit-flag-form-flag_guard')).toBeHidden();
+        await expect(page.locator('#edit-flag-btn-flag_guard')).toBeFocused();
+        await expect(card.locator('.note-section > .form-description')).toHaveCount(0);
+        expect(captured.detailsPayloads).toHaveLength(0);
     });
 
     test('refresh button rebuilds the list and updates label states', async ({ page }) => {

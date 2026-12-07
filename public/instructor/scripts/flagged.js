@@ -1101,7 +1101,7 @@ function createFlagElement(flag) {
     // reason and description"), so the hidden text folds in the same
     // reporter/timestamp context the batch checkbox uses to disambiguate.
     const editedNoticeHtml = flag.editedAt
-        ? `<p class="form-description">Edited by ${escapeHtml(flag.editedBy || 'an instructor')} on ${escapeHtml(formatTimestamp(flag.editedAt))}</p>`
+        ? `<p class="form-description">Edited by ${escapeHtml(flag.editedBy || 'an instructor')} • ${escapeHtml(formatTimestamp(flag.editedAt))}</p>`
         : '';
     bodyHtml += `
         <div class="flag-section note-section">
@@ -1124,7 +1124,7 @@ function createFlagElement(flag) {
                 </div>
                 <div class="form-group">
                     <label for="edit-flag-description-${flag.flagId}">Description:</label>
-                    <textarea id="edit-flag-description-${flag.flagId}" class="message-textarea" rows="3" maxlength="2000">${escapeHtml(flag.flagDescription)}</textarea>
+                    <textarea id="edit-flag-description-${flag.flagId}" class="message-textarea" rows="3" maxlength="2000" required>${escapeHtml(flag.flagDescription)}</textarea>
                 </div>
                 <div class="form-actions-row">
                     <button type="button" class="action-btn save-flag-edit-btn" onclick="saveFlagEdit('${flag.flagId}')">Save</button>
@@ -1429,6 +1429,25 @@ async function saveFlagEdit(flagId) {
         const flagReason = reasonSelect ? reasonSelect.value : undefined;
         const flagDescription = descriptionTextarea ? descriptionTextarea.value.trim() : undefined;
 
+        // The server rejects an empty description - say so here, next to
+        // the field, instead of sending it and showing a generic failure.
+        if (descriptionTextarea && !flagDescription) {
+            showErrorMessage('Please enter a description before saving.');
+            descriptionTextarea.focus();
+            return;
+        }
+
+        // Nothing changed: close the form without a request, so the flag
+        // isn't marked "Edited by ..." (which the student also sees) for an
+        // edit that didn't happen.
+        const currentFlag = appState.flags.find(flag => flag.flagId === flagId);
+        if (currentFlag
+            && flagReason === currentFlag.flagReason
+            && flagDescription === (currentFlag.flagDescription || '').trim()) {
+            hideEditFlagForm(flagId);
+            return;
+        }
+
         // aria-busy, not disabled - disabling the focused Save button drops
         // focus to the page immediately, and if the request fails,
         // re-enabling it afterward doesn't bring focus back.
@@ -1438,6 +1457,10 @@ async function saveFlagEdit(flagId) {
             saveButton.textContent = 'Saving...';
         }
         if (cancelButton) cancelButton.setAttribute('aria-busy', 'true');
+
+        // Where this card sits in the list now, in case the edit moves it
+        // out of the current filter (see the focus handling below).
+        const indexBeforeSave = appState.filteredFlags.findIndex(flag => flag.flagId === flagId);
 
         const response = await fetch(`/api/flags/${flagId}/details`, {
             method: 'PUT',
@@ -1464,11 +1487,22 @@ async function saveFlagEdit(flagId) {
 
         applyFilters();
         renderFlaggedContent();
-        showSuccessMessage('Flag updated successfully');
         // renderFlaggedContent() rebuilt this card from scratch, so the
         // button that had focus is gone - send focus to its replacement
         // instead of letting it drop to <body>.
-        document.getElementById(`edit-flag-btn-${flagId}`)?.focus();
+        const editButton = document.getElementById(`edit-flag-btn-${flagId}`);
+        if (editButton) {
+            showSuccessMessage('Flag updated successfully');
+            editButton.focus();
+        } else {
+            // A "Filter by reason" filter is on and the new reason no longer
+            // matches it, so the card left the list. Say so, and move focus
+            // to the edit button of the card that took its place (or the
+            // last card), or to the "no flagged content" message when the
+            // list is now empty.
+            showSuccessMessage('Flag updated. It no longer matches the current filter.');
+            focusAfterFlagLeftList(indexBeforeSave);
+        }
     } catch (error) {
         console.error('Error updating flag:', error);
         showErrorMessage('Failed to update flag. Please try again.');
@@ -1478,6 +1512,23 @@ async function saveFlagEdit(flagId) {
         }
         if (cancelButton) cancelButton.removeAttribute('aria-busy');
     }
+}
+
+/**
+ * Move focus somewhere deliberate after a card has left the list (e.g. its
+ * reason was edited while a reason filter is on): the edit button of the
+ * card now at that position, else the last card's, else the empty-list
+ * message.
+ * @param {number} previousIndex - The card's index in the list before it left
+ */
+function focusAfterFlagLeftList(previousIndex) {
+    const remaining = appState.filteredFlags;
+    if (remaining.length > 0) {
+        const index = Math.min(Math.max(previousIndex, 0), remaining.length - 1);
+        document.getElementById(`edit-flag-btn-${remaining[index].flagId}`)?.focus();
+        return;
+    }
+    document.querySelector('#empty-state p')?.focus();
 }
 
 /**
