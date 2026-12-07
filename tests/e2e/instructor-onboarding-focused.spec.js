@@ -582,8 +582,8 @@ test.describe('instructor onboarding focused script coverage', () => {
             learningObjective: OBJECTIVE,
         });
 
-        page.once('dialog', dialog => dialog.accept());
         await page.locator('.delete-question-btn').click();
+        await page.locator('#confirm-dialog-confirm').click();
         await expect(page.locator('#assessment-questions-onboarding')).toContainText('No assessment questions created yet');
     });
 

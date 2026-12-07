@@ -625,13 +625,13 @@ function createUnitElement(unitName, unitData, isExpanded = false, canDelete = t
             </div>
             <div class="header-actions">
                 <div class="unit-order-controls">
-                    <button class="unit-move-btn" type="button" id="unit-move-up-${unitId}"
+                    <button class="unit-move-btn tooltip" type="button" id="unit-move-up-${unitId}"
                             onclick="event.stopPropagation(); moveUnit('${unitName}', 'up')"
-                            title="Move up"
+                            data-tooltip="Move unit up"
                             ${unitIndex === 0 ? 'disabled' : ''}><span aria-hidden="true">↑</span>${ctx('Move Up')}</button>
-                    <button class="unit-move-btn" type="button" id="unit-move-down-${unitId}"
+                    <button class="unit-move-btn tooltip" type="button" id="unit-move-down-${unitId}"
                             onclick="event.stopPropagation(); moveUnit('${unitName}', 'down')"
-                            title="Move down"
+                            data-tooltip="Move unit down"
                             ${unitIndex === unitCount - 1 ? 'disabled' : ''}><span aria-hidden="true">↓</span>${ctx('Move Down')}</button>
                 </div>
                 <div class="publish-toggle">
@@ -646,6 +646,10 @@ function createUnitElement(unitName, unitData, isExpanded = false, canDelete = t
                          the unit is published now is its checked state. -->
                     <span class="toggle-label" aria-hidden="true">${names.getPublishSwitchLabel()}</span>
                 </div>
+
+                <button class="duplicate-unit-btn" type="button" id="unit-duplicate-${unitId}"
+                        onclick="event.stopPropagation(); openDuplicateUnitModal('${unitName}')"
+                        title="Duplicate this unit into a new unit">Duplicate${ctx(' ')}</button>
 
                 <button type="button" class="delete-unit-btn" id="unit-delete-${unitId}" onclick="openDeleteUnitModal('${unitName}')"
                         title="${canDelete ? 'Delete Unit' : 'A course must have at least one unit'}"

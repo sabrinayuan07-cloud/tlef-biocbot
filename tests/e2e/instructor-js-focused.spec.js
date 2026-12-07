@@ -813,7 +813,7 @@ test.describe('instructor.js focused browser coverage', () => {
             /** @type {HTMLTextAreaElement} */ (document.getElementById('sa-answer')).value = 'A pathway that oxidizes glucose.';
             await instructorWindow.saveQuestion();
 
-            window.confirm = () => true;
+            window.confirmDialog = async () => true;
             await instructorWindow.deleteQuestion('Unit 1', 'q_existing');
 
             const fallbackTf = instructorWindow.createFallbackAIContent('true-false', 'Unit 1');

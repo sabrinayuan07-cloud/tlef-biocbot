@@ -8,6 +8,7 @@
  * $gt/$gte/$lt/$lte, dotted field paths, and Mongo's "scalar matches an array by
  * membership" rule. Supported update operators: $set, $setOnInsert (on upsert),
  * $inc, $unset, $addToSet (with $each), $pull (scalar or sub-document match), $push (with $each).
+ * $push supports $position alongside $each.
  * Also supports findOneAndUpdate(), replaceOne() (with { upsert }), countDocuments(), and distinct(field).
  * Just enough for the model/service helpers under test — not a full Mongo.
  */
@@ -214,7 +215,12 @@ function applyUpdate(doc, update, { isInsert = false, positionalIndexes } = {}) 
         let arr = getPath(doc, key, positionalIndexes);
         if (!Array.isArray(arr)) { arr = []; setPath(doc, key, arr, positionalIndexes); }
         const values = value && value.$each ? value.$each : [value];
-        arr.push(...values);
+        const position = value && value.$each && typeof value.$position === 'number' ? value.$position : undefined;
+        if (position === undefined) {
+            arr.push(...values);
+        } else {
+            arr.splice(position, 0, ...values);
+        }
         modified = true;
     }
     return modified;
