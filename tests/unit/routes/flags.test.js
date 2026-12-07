@@ -218,6 +218,103 @@ describe('PUT /:flagId/response', () => {
     });
 });
 
+describe('PUT /:flagId/details — edit a flag\'s own reason/description (#756)', () => {
+    const seeded = () => memoryDb({
+        courses: [{ courseId: 'C1', instructorId: 'i1', tas: ['t1'] }],
+        flaggedQuestions: [{ flagId: 'f1', courseId: 'C1', flagReason: 'incorrect', flagDescription: 'Original wording' }],
+    });
+
+    test('403 for a student', async () => {
+        const res = await request(app({ db: seeded(), user: student })).put('/f1/details').send({ flagDescription: 'x' });
+        expect(res.status).toBe(403);
+    });
+
+    test('403 for an instructor of another course', async () => {
+        const db = memoryDb({
+            courses: [{ courseId: 'C1', instructorId: 'other' }],
+            flaggedQuestions: [{ flagId: 'f1', courseId: 'C1' }],
+        });
+        const res = await request(app({ db, user: instructor })).put('/f1/details').send({ flagDescription: 'x' });
+        expect(res.status).toBe(403);
+    });
+
+    test('403 for a TA without the flags permission', async () => {
+        const db = memoryDb({
+            courses: [{ courseId: 'C1', tas: ['t1'], taPermissions: { t1: { canAccessFlags: false } } }],
+            flaggedQuestions: [{ flagId: 'f1', courseId: 'C1' }],
+        });
+        const res = await request(app({ db, user: ta })).put('/f1/details').send({ flagDescription: 'x' });
+        expect(res.status).toBe(403);
+    });
+
+    test('400 for an empty body', async () => {
+        const res = await request(app({ db: seeded(), user: instructor })).put('/f1/details').send({});
+        expect(res.status).toBe(400);
+    });
+
+    test('400 for an invalid flag reason', async () => {
+        const res = await request(app({ db: seeded(), user: instructor })).put('/f1/details').send({ flagReason: 'not-a-real-reason' });
+        expect(res.status).toBe(400);
+        expect(res.body.message).toMatch(/reason/i);
+    });
+
+    test.each([
+        ['an empty string', ''],
+        ['whitespace only', '   '],
+        ['a number', 42],
+        ['an object', { not: 'a string' }],
+        ['null', null],
+        ['a string over the length cap', 'x'.repeat(2001)],
+    ])('400 for a flagDescription that is %s', async (_label, flagDescription) => {
+        const res = await request(app({ db: seeded(), user: instructor })).put('/f1/details').send({ flagDescription });
+        expect(res.status).toBe(400);
+        expect(res.body.message).toMatch(/flagDescription/);
+    });
+
+    test('404/400 when the flag does not exist (legacy not-found contract)', async () => {
+        const res = await request(app({ db: memoryDb({}), user: instructor })).put('/missing/details').send({ flagDescription: 'x' });
+        expect(res.status).toBe(400);
+    });
+
+    test('saves the edit, captures the original wording once, and records who edited it', async () => {
+        const db = seeded();
+        const res = await request(app({ db, user: instructor }))
+            .put('/f1/details')
+            .send({ flagReason: 'unclear', flagDescription: '  Corrected wording  ' });
+        expect(res.status).toBe(200);
+        expect(res.body.data).toMatchObject({ editedBy: 'ins' });
+        expect(res.body.data.editedAt).toBeTruthy();
+
+        let stored = await db.collection('flaggedQuestions').findOne({ flagId: 'f1' });
+        expect(stored).toMatchObject({
+            flagReason: 'unclear',
+            flagDescription: 'Corrected wording', // trimmed server-side too
+            originalFlagReason: 'incorrect',
+            originalFlagDescription: 'Original wording',
+            editedBy: 'ins',
+        });
+
+        // A second edit must not overwrite the preserved original.
+        await request(app({ db, user: instructor })).put('/f1/details').send({ flagDescription: 'Edited again' });
+        stored = await db.collection('flaggedQuestions').findOne({ flagId: 'f1' });
+        expect(stored).toMatchObject({
+            flagDescription: 'Edited again',
+            originalFlagReason: 'incorrect',
+            originalFlagDescription: 'Original wording',
+        });
+    });
+
+    test('a TA with the flags permission can edit', async () => {
+        const db = memoryDb({
+            courses: [{ courseId: 'C1', tas: ['t1'], taPermissions: { t1: { canAccessFlags: true } } }],
+            flaggedQuestions: [{ flagId: 'f1', courseId: 'C1', flagReason: 'incorrect', flagDescription: 'Original' }],
+        });
+        const res = await request(app({ db, user: ta })).put('/f1/details').send({ flagDescription: 'Fixed by TA' });
+        expect(res.status).toBe(200);
+        expect((await db.collection('flaggedQuestions').findOne({ flagId: 'f1' })).flagDescription).toBe('Fixed by TA');
+    });
+});
+
 describe('POST / — validation, normalization, and Super Course flags', () => {
     test.each([
         ['an unknown reason', 'other'],
@@ -428,6 +525,7 @@ describe('mutation authorization and model failures', () => {
         for (const [method, path, body] of [
             ['put', '/f1/response', { response: 'x' }],
             ['put', '/f1/status', { status: 'resolved' }],
+            ['put', '/f1/details', { flagDescription: 'x' }],
             ['delete', '/f1', undefined],
         ]) {
             let call = request(app({ db: seeded() }))[method](path);
@@ -475,6 +573,7 @@ describe('route exception handling', () => {
             ['get', '/f1', instructor, null, /retrieving flagged question/],
             ['put', '/f1/response', instructor, { response: 'x' }, /updating instructor response/],
             ['put', '/f1/status', instructor, { status: 'resolved' }, /updating flag status/],
+            ['put', '/f1/details', instructor, { flagDescription: 'x' }, /updating flag details/],
             ['get', '/stats/C1', instructor, null, /retrieving flag statistics/],
             ['delete', '/f1', instructor, null, /deleting flagged question/],
         ];
@@ -498,6 +597,7 @@ describe('model-declared failures and rejected operations', () => {
         ['createFlaggedQuestion', 'post', '/', student, validFlag, 'create failed'],
         ['updateInstructorResponse', 'put', '/f1/response', instructor, { response: 'x' }, 'response failed'],
         ['updateFlagStatus', 'put', '/f1/status', instructor, { status: 'resolved' }, 'status failed'],
+        ['updateFlagDetails', 'put', '/f1/details', instructor, { flagDescription: 'x' }, 'details failed'],
         ['deleteFlaggedQuestion', 'delete', '/f1', instructor, null, 'delete failed'],
     ])('%s exposes its model error as a 400', async (methodName, method, path, user, body, error) => {
         jest.spyOn(FlaggedQuestionModel, methodName).mockResolvedValueOnce({ success: false, error });
@@ -512,6 +612,7 @@ describe('model-declared failures and rejected operations', () => {
         ['createFlaggedQuestion', 'post', '/', student, validFlag, 'Failed to create flagged question'],
         ['updateInstructorResponse', 'put', '/f1/response', instructor, { response: 'x' }, 'Failed to update instructor response'],
         ['updateFlagStatus', 'put', '/f1/status', instructor, { status: 'resolved' }, 'Failed to update flag status'],
+        ['updateFlagDetails', 'put', '/f1/details', instructor, { flagDescription: 'x' }, 'Failed to update flag details'],
         ['deleteFlaggedQuestion', 'delete', '/f1', instructor, null, 'Failed to delete flagged question'],
     ])('%s uses its fallback message when the model omits an error', async (methodName, method, path, user, body, message) => {
         jest.spyOn(FlaggedQuestionModel, methodName).mockResolvedValueOnce({ success: false });

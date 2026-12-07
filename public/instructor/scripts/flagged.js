@@ -1098,12 +1098,42 @@ function createFlagElement(flag) {
         </div>
     `;
     
-    // 2. Student Concern
+    // 2. Student Concern - editable (#756): an instructor can correct a flag
+    // that was submitted incorrectly (e.g. wrong reason/category) instead of
+    // only being able to resolve/dismiss it as-is. Every card's edit button
+    // would otherwise share the same accessible name ("Edit this flag's
+    // reason and description"), so the hidden text folds in the same
+    // reporter/timestamp context the batch checkbox uses to disambiguate.
+    const editedNoticeHtml = flag.editedAt
+        ? `<p class="form-description">Edited by ${escapeHtml(flag.editedBy || 'an instructor')} • ${escapeHtml(formatTimestamp(flag.editedAt))}</p>`
+        : '';
     bodyHtml += `
         <div class="flag-section note-section">
-            <h4 class="flag-section-title">${concernTitle}</h4>
-            <div class="flag-note">
+            <div class="flag-section-header-row">
+                <h4 class="flag-section-title">${concernTitle}</h4>
+                <button type="button" class="edit-flag-btn" id="edit-flag-btn-${flag.flagId}"
+                        onclick="showEditFlagForm('${flag.flagId}')"
+                        title="Edit flag reason and description">${Icons.pencil}<span class="visually-hidden">Edit this flag's reason and description (flag from ${escapeHtml(reporterName)}, ${timestamp})</span></button>
+            </div>
+            <div class="flag-note" id="flag-note-display-${flag.flagId}">
                 ${escapeHtml(flag.flagDescription)}
+            </div>
+            ${editedNoticeHtml}
+            <div class="edit-flag-form" id="edit-flag-form-${flag.flagId}" style="display: none;">
+                <div class="form-group">
+                    <label for="edit-flag-reason-${flag.flagId}">Reason:</label>
+                    <select id="edit-flag-reason-${flag.flagId}" class="edit-flag-reason-select">
+                        ${getFlagReasonOptionsHtml(flag.flagReason)}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="edit-flag-description-${flag.flagId}">Description:</label>
+                    <textarea id="edit-flag-description-${flag.flagId}" class="message-textarea" rows="3" maxlength="2000" required>${escapeHtml(flag.flagDescription)}</textarea>
+                </div>
+                <div class="form-actions-row">
+                    <button type="button" class="action-btn save-flag-edit-btn" onclick="saveFlagEdit('${flag.flagId}')">Save</button>
+                    <button type="button" class="action-btn cancel-btn" onclick="hideEditFlagForm('${flag.flagId}')">Cancel</button>
+                </div>
             </div>
         </div>
     `;
@@ -1344,6 +1374,168 @@ function hideDismissForm(flagId) {
 }
 
 /**
+ * Show the edit form for a flag's own reason/description (#756), e.g. to fix
+ * a flag that was submitted with the wrong category.
+ * @param {string} flagId - The flag ID
+ */
+function showEditFlagForm(flagId) {
+    const display = document.getElementById(`flag-note-display-${flagId}`);
+    const form = document.getElementById(`edit-flag-form-${flagId}`);
+    const editBtn = document.getElementById(`edit-flag-btn-${flagId}`);
+    const reasonSelect = document.getElementById(`edit-flag-reason-${flagId}`);
+
+    if (display) display.style.display = 'none';
+    if (editBtn) editBtn.style.display = 'none';
+    if (form) form.style.display = 'block';
+    // The edit button that had focus is now hidden - send focus into the
+    // form instead of letting it silently drop to <body>.
+    if (reasonSelect) reasonSelect.focus();
+}
+
+/**
+ * Hide the edit form, discarding any unsaved changes by resetting the
+ * fields back to the flag's current values.
+ * @param {string} flagId - The flag ID
+ */
+function hideEditFlagForm(flagId) {
+    const display = document.getElementById(`flag-note-display-${flagId}`);
+    const form = document.getElementById(`edit-flag-form-${flagId}`);
+    const editBtn = document.getElementById(`edit-flag-btn-${flagId}`);
+    const reasonSelect = document.getElementById(`edit-flag-reason-${flagId}`);
+    const descriptionTextarea = document.getElementById(`edit-flag-description-${flagId}`);
+
+    const flag = appState.flags.find(f => f.flagId === flagId);
+    if (flag) {
+        if (reasonSelect) reasonSelect.value = flag.flagReason;
+        if (descriptionTextarea) descriptionTextarea.value = flag.flagDescription || '';
+    }
+
+    if (form) form.style.display = 'none';
+    if (display) display.style.display = 'block';
+    if (editBtn) {
+        editBtn.style.display = 'inline-flex';
+        // The form (which had focus) is now hidden - return focus to the
+        // button that opened it instead of letting it drop to <body>.
+        editBtn.focus();
+    }
+}
+
+/**
+ * Save edits to a flag's reason/description (#756).
+ * @param {string} flagId - The flag ID
+ */
+async function saveFlagEdit(flagId) {
+    const saveButton = document.querySelector(`#edit-flag-form-${flagId} .save-flag-edit-btn`);
+    const cancelButton = document.querySelector(`#edit-flag-form-${flagId} .cancel-btn`);
+    try {
+        const reasonSelect = document.getElementById(`edit-flag-reason-${flagId}`);
+        const descriptionTextarea = document.getElementById(`edit-flag-description-${flagId}`);
+        const flagReason = reasonSelect ? reasonSelect.value : undefined;
+        const flagDescription = descriptionTextarea ? descriptionTextarea.value.trim() : undefined;
+
+        // The server rejects an empty description - say so here, next to
+        // the field, instead of sending it and showing a generic failure.
+        if (descriptionTextarea && !flagDescription) {
+            showErrorMessage('Please enter a description before saving.');
+            descriptionTextarea.focus();
+            return;
+        }
+
+        // Nothing changed: close the form without a request, so the flag
+        // isn't marked "Edited by ..." (which the student also sees) for an
+        // edit that didn't happen.
+        const currentFlag = appState.flags.find(flag => flag.flagId === flagId);
+        if (currentFlag
+            && flagReason === currentFlag.flagReason
+            && flagDescription === (currentFlag.flagDescription || '').trim()) {
+            hideEditFlagForm(flagId);
+            return;
+        }
+
+        // aria-busy, not disabled - disabling the focused Save button drops
+        // focus to the page immediately, and if the request fails,
+        // re-enabling it afterward doesn't bring focus back.
+        if (saveButton) {
+            if (saveButton.getAttribute('aria-busy') === 'true') return;
+            saveButton.setAttribute('aria-busy', 'true');
+            saveButton.textContent = 'Saving...';
+        }
+        if (cancelButton) cancelButton.setAttribute('aria-busy', 'true');
+
+        // Where this card sits in the list now, in case the edit moves it
+        // out of the current filter (see the focus handling below).
+        const indexBeforeSave = appState.filteredFlags.findIndex(flag => flag.flagId === flagId);
+
+        const response = await fetch(`/api/flags/${flagId}/details`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ flagReason, flagDescription })
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const result = await response.json();
+        if (!result.success) {
+            throw new Error(result.message || 'Failed to update flag');
+        }
+
+        const flagIndex = appState.flags.findIndex(flag => flag.flagId === flagId);
+        if (flagIndex !== -1) {
+            appState.flags[flagIndex].flagReason = flagReason;
+            appState.flags[flagIndex].flagDescription = flagDescription;
+            appState.flags[flagIndex].editedAt = result.data?.editedAt || new Date().toISOString();
+            appState.flags[flagIndex].editedBy = result.data?.editedBy;
+        }
+
+        applyFilters();
+        renderFlaggedContent();
+        // renderFlaggedContent() rebuilt this card from scratch, so the
+        // button that had focus is gone - send focus to its replacement
+        // instead of letting it drop to <body>.
+        const editButton = document.getElementById(`edit-flag-btn-${flagId}`);
+        if (editButton) {
+            showSuccessMessage('Flag updated successfully');
+            editButton.focus();
+        } else {
+            // A "Filter by reason" filter is on and the new reason no longer
+            // matches it, so the card left the list. Say so, and move focus
+            // to the edit button of the card that took its place (or the
+            // last card), or to the "no flagged content" message when the
+            // list is now empty.
+            showSuccessMessage('Flag updated. It no longer matches the current filter.');
+            focusAfterFlagLeftList(indexBeforeSave);
+        }
+    } catch (error) {
+        console.error('Error updating flag:', error);
+        showErrorMessage('Failed to update flag. Please try again.');
+        if (saveButton) {
+            saveButton.removeAttribute('aria-busy');
+            saveButton.textContent = 'Save';
+        }
+        if (cancelButton) cancelButton.removeAttribute('aria-busy');
+    }
+}
+
+/**
+ * Move focus somewhere deliberate after a card has left the list (e.g. its
+ * reason was edited while a reason filter is on): the edit button of the
+ * card now at that position, else the last card's, else the empty-list
+ * message.
+ * @param {number} previousIndex - The card's index in the list before it left
+ */
+function focusAfterFlagLeftList(previousIndex) {
+    const remaining = appState.filteredFlags;
+    if (remaining.length > 0) {
+        const index = Math.min(Math.max(previousIndex, 0), remaining.length - 1);
+        document.getElementById(`edit-flag-btn-${remaining[index].flagId}`)?.focus();
+        return;
+    }
+    document.querySelector('#empty-state p')?.focus();
+}
+
+/**
  * Confirm dismissal, with an optional note (#694). A non-empty note routes
  * through the same /response endpoint the approve flow uses, so the note is
  * stored and shown to the reporter the same way an approval reply is. An
@@ -1454,9 +1646,12 @@ async function sendApprovalMessage(flagId) {
         }
         
         // Disable form while processing
-        const sendButton = document.querySelector(`[data-flag-id="${flagId}"] .send-approve-btn`);
-        const cancelButton = document.querySelector(`[data-flag-id="${flagId}"] .cancel-btn`);
-        
+        // Scoped to this flag's approval form (#756 follow-up): a bare
+        // card-level selector is ambiguous now that the edit-flag form (which
+        // renders earlier in the card) also has a .cancel-btn.
+        const sendButton = document.querySelector(`#approval-form-${flagId} .send-approve-btn`);
+        const cancelButton = document.querySelector(`#approval-form-${flagId} .cancel-btn`);
+
         if (sendButton) {
             sendButton.textContent = 'Sending...';
             sendButton.disabled = true;
@@ -1526,10 +1721,10 @@ async function sendApprovalMessage(flagId) {
         console.error('Error sending approval message:', error);
         showErrorMessage('Failed to send message. Please try again.');
         
-        // Re-enable form
-        const sendButton = document.querySelector(`[data-flag-id="${flagId}"] .send-approve-btn`);
-        const cancelButton = document.querySelector(`[data-flag-id="${flagId}"] .cancel-btn`);
-        
+        // Re-enable form (scoped to this flag's approval form - see note above)
+        const sendButton = document.querySelector(`#approval-form-${flagId} .send-approve-btn`);
+        const cancelButton = document.querySelector(`#approval-form-${flagId} .cancel-btn`);
+
         if (sendButton) {
             sendButton.textContent = 'Send & Approve';
             sendButton.disabled = false;
@@ -1750,18 +1945,30 @@ function formatTimestamp(timestamp) {
  * @param {string} flagReason - The flag reason
  * @returns {string} Display text for the flag reason
  */
+const FLAG_REASON_LABELS = {
+    'incorrect': 'Incorrect',
+    'inappropriate': 'Inappropriate',
+    'unclear': 'Unclear',
+    'confusing': 'Confusing',
+    'typo': 'Typo/Error',
+    'offensive': 'Offensive',
+    'irrelevant': 'Irrelevant'
+};
+
 function getFlagReasonDisplay(flagReason) {
-    const reasonMap = {
-        'incorrect': 'Incorrect',
-        'inappropriate': 'Inappropriate',
-        'unclear': 'Unclear',
-        'confusing': 'Confusing',
-        'typo': 'Typo/Error',
-        'offensive': 'Offensive',
-        'irrelevant': 'Irrelevant'
-    };
-    
-    return reasonMap[flagReason] || flagReason;
+    return FLAG_REASON_LABELS[flagReason] || flagReason;
+}
+
+/**
+ * <option> list for the edit-flag reason <select> (#756), matching the
+ * server's FLAG_REASONS/isValidFlagReason in src/models/FlaggedQuestion.js.
+ * @param {string} currentReason - The flag's current flagReason
+ * @returns {string} HTML for the <option> elements
+ */
+function getFlagReasonOptionsHtml(currentReason) {
+    return Object.entries(FLAG_REASON_LABELS)
+        .map(([value, label]) => `<option value="${value}" ${value === currentReason ? 'selected' : ''}>${escapeHtml(label)}</option>`)
+        .join('');
 }
 
 /**
