@@ -531,6 +531,32 @@
     transition: all 0.2s;
 }
 
+/* Approve/Dismiss at the card's top level (#755): previously unstyled
+   .action-btn (browser-default white), making the two actions hard to tell
+   apart from each other and from the page background. Match the colors
+   their own form buttons already use below (.send-approve-btn/.send-dismiss-btn).
+   #047857/#065f46, not #10b981/#059669 - white text on #10b981 is only
+   2.5:1 (3.8:1 on hover), short of the 4.5:1 our rules require. */
+.approve-btn {
+    background: #047857;
+    color: white;
+}
+
+.approve-btn:hover {
+    background: #065f46;
+}
+
+.dismiss-btn,
+.dismiss-with-note-btn {
+    background: #dc3545;
+    color: white;
+}
+
+.dismiss-btn:hover,
+.dismiss-with-note-btn:hover {
+    background: #b02a37;
+}
+
 .cancel-btn {
     background: #6b7280;
     color: white;
@@ -541,12 +567,12 @@
 }
 
 .send-approve-btn {
-    background: #10b981;
+    background: #047857;
     color: white;
 }
 
 .send-approve-btn:hover {
-    background: #059669;
+    background: #065f46;
 }
 
 .send-dismiss-btn {
