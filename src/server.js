@@ -2,7 +2,9 @@ require('dotenv').config();
 const express = require('express');
 const path = require('path');
 const session = require('express-session');
-const MongoStore = require('connect-mongo');
+// connect-mongo 6 is a dual ESM/CJS build: from CommonJS, MongoStore is a named
+// export rather than the module itself.
+const { MongoStore } = require('connect-mongo');
 const cors = require('cors');
 
 const { MongoClient } = require('mongodb');

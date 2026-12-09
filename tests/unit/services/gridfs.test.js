@@ -71,7 +71,6 @@ describe('gridfs', () => {
 
         await expect(gridfs.uploadBuffer({}, Buffer.from('hello'), 'notes.txt')).resolves.toEqual(id);
         expect(bucketInstances[0].openUploadStream).toHaveBeenCalledWith('notes.txt', {
-            contentType: undefined,
             metadata: {}
         });
         expect(Buffer.concat(chunks).toString()).toBe('hello');
@@ -94,9 +93,9 @@ describe('gridfs', () => {
             contentType: 'application/octet-stream',
             metadata: { kind: 'source' }
         })).rejects.toThrow('upload failed');
+        // Driver 7 ignores a top-level contentType, so it travels in metadata.
         expect(bucketInstances[0].openUploadStream).toHaveBeenCalledWith('x.bin', {
-            contentType: 'application/octet-stream',
-            metadata: { kind: 'source' }
+            metadata: { kind: 'source', contentType: 'application/octet-stream' }
         });
     });
 
@@ -164,9 +163,10 @@ describe('gridfs', () => {
         download.end(Buffer.from('binary'));
 
         await expect(copied).resolves.toEqual(targetId);
+        // A file stored before the driver 7 upgrade has a top-level contentType;
+        // the copy keeps it in metadata.
         expect(bucketInstances[0].openUploadStream).toHaveBeenCalledWith('slides.pptx', {
-            contentType: fileDoc.contentType,
-            metadata: fileDoc.metadata
+            metadata: { courseId: 'C1', contentType: 'application/vnd.ms-powerpoint' }
         });
         expect(Buffer.concat(chunks).toString()).toBe('binary');
     });
@@ -193,9 +193,35 @@ describe('gridfs', () => {
         await copied;
 
         expect(bucketInstances[0].openUploadStream).toHaveBeenCalledWith('copy', {
-            contentType: undefined,
             metadata: {}
         });
+    });
+
+    test('copy keeps metadata.contentType written after the driver 7 upgrade', async () => {
+        const sourceId = new ObjectId();
+        const download = new PassThrough();
+        const upload = uploadStream();
+        const metadata = { courseId: 'C2', contentType: 'application/pdf' };
+        const db = {
+            collection: jest.fn(() => ({
+                findOne: jest.fn().mockResolvedValue({ _id: sourceId, filename: 'a.pdf', metadata })
+            }))
+        };
+        GridFSBucket.mockImplementationOnce(function Bucket() {
+            const bucket = {
+                openUploadStream: jest.fn(() => upload),
+                openDownloadStream: jest.fn(() => download),
+                delete: jest.fn()
+            };
+            bucketInstances.push(bucket);
+            return bucket;
+        });
+
+        const copied = gridfs.copyFile(db, sourceId);
+        download.end();
+        await copied;
+
+        expect(bucketInstances[0].openUploadStream).toHaveBeenCalledWith('a.pdf', { metadata });
     });
 
     test.each(['download', 'upload'])('copy rejects %s stream failures', async failurePoint => {

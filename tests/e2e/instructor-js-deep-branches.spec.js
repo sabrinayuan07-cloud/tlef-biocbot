@@ -144,11 +144,14 @@ async function installRoutes(page, options = {}) {
             state.fileUploads += 1;
             const documentId = state.fileUploads === 1 ? 'doc_external_upload' : 'doc_practice_upload';
             const title = state.fileUploads === 1 ? 'Imported URL' : undefined;
+            // Like the real endpoint, answer with each upload's own filename. Two
+            // files with the same name in one unit get a "(1 of 2)" suffix.
+            const filename = state.fileUploads === 1 ? 'external.txt' : 'practice.txt';
             await route.fulfill({
                 json: {
                     success: true,
                     message: 'Practice uploaded',
-                    data: { documentId, title, filename: 'practice.txt', qdrantProcessed: true },
+                    data: { documentId, title, filename, qdrantProcessed: true },
                 },
             });
             return;
