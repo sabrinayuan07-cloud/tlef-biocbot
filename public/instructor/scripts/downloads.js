@@ -960,6 +960,12 @@ function toggleDownloadMenu(event, sessionId) {
         const isOpen = menu.classList.toggle('open');
         toggle.setAttribute('aria-haspopup', 'menu');
         toggle.setAttribute('aria-expanded', String(isOpen));
+        if (isOpen) {
+            // Opening doesn't otherwise bring the menu into view, leaving it
+            // hidden below the fold on a session near the bottom of a long
+            // list (#659).
+            menu.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
     }
 }
 
@@ -1008,6 +1014,9 @@ async function toggleChatPreview(sessionId, studentId) {
 
     // Show and load if not yet loaded
     previewDiv.style.display = 'block';
+    // Expanding doesn't otherwise bring the new content into view, leaving
+    // the user to scroll down manually to find it (#659).
+    previewDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
     if (previewDiv.dataset.loaded === 'true') return;
 
@@ -1055,6 +1064,10 @@ async function toggleChatPreview(sessionId, studentId) {
         }
 
         previewDiv.dataset.loaded = 'true';
+        // The messages just rendered can make the preview considerably
+        // taller than the loading placeholder was - scroll again so the
+        // actual content (not just where the placeholder was) is visible.
+        previewDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
     } catch (error) {
         console.error('Error loading chat preview:', error);
