@@ -36,11 +36,6 @@
     transform: translateX(-50%) translateY(-1px);
 }
 
-.scroll-to-bottom-btn:focus-visible {
-    outline: 3px solid rgba(74, 111, 165, 0.35);
-    outline-offset: 2px;
-}
-
 .scroll-to-bottom-btn[hidden] {
     display: none;
 }

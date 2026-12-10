@@ -1193,14 +1193,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 // Only show "I understand X now" button when directive mode is active for this response
                 const showStruggleReset = response.struggleDebug?.directiveModeActive ? lastActiveStruggleTopic : null;
+                // Disable chat input if this response caps the session - before
+                // the animated reveal below, which can take seconds. Waiting
+                // until after it resolves would leave input usable for the
+                // whole typing animation on the last allowed message.
+                if (willHitCap) {
+                    disableChatInputForCap();
+                }
                 await addMessage(response.message, 'bot', true, false, response.sourceAttribution, false, showStruggleReset, detectedTopic, response.messageId, null, { animate: true });
                 if (typeof maybeShowChatSurvey === 'function') {
                     maybeShowChatSurvey();
-                }
-
-                // Disable chat input if session is now capped
-                if (willHitCap) {
-                    disableChatInputForCap();
                 }
 
             } catch (error) {

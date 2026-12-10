@@ -1400,7 +1400,15 @@ function extractMessageContent(contentElement) {
 
     const paragraph = clone.querySelector('p');
     if (paragraph) {
-        return (paragraph.textContent || paragraph.innerText || '').trim();
+        // While a bot answer is still typing out, the paragraph itself only
+        // has the portion revealed so far - getRevealedText() prefers the
+        // hidden full-text sibling typeOutText() keeps next to it (cloned
+        // along with the paragraph above), so a mid-answer auto-save isn't
+        // truncated to whatever had rendered yet.
+        const revealed = typeof window.getRevealedText === 'function'
+            ? window.getRevealedText(paragraph)
+            : (paragraph.textContent || paragraph.innerText || '');
+        return revealed.trim();
     }
 
     // Fallback to the remaining text content once controls have been removed

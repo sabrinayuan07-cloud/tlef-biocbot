@@ -49,6 +49,15 @@
                 // new chat. Stop rather than keep mutating a detached node
                 // nobody can see until every token is exhausted.
                 if (index >= tokens.length || !element.isConnected) {
+                    // The reveal is done (or was cut short but the element is
+                    // still on the page) - its own text is complete now, so
+                    // drop the aria-hidden + hidden-sibling workaround.
+                    // Leaving them in place would duplicate the answer for
+                    // anyone selecting/copying it or using find-in-page.
+                    if (element.isConnected) {
+                        element.removeAttribute('aria-hidden');
+                        srText.remove();
+                    }
                     resolve();
                     return;
                 }
