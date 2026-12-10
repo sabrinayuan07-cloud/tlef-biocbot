@@ -319,7 +319,9 @@ test.describe('Instructor TA Hub UI', () => {
 
         const materialsPermission = page.locator(`#materials-permission-${taId}`);
         await expect(materialsPermission).toBeChecked({ timeout: 15_000 });
-        await materialsPermission.click();
+        // The checkbox itself is visually hidden behind the toggle-switch
+        // styling; click the label (as a real user would) instead.
+        await page.locator(`label.permission-toggle:has(#materials-permission-${taId})`).click();
 
         await expect(page.locator('.notification.error')).toContainText('Error updating permission: HTTP error! status: 500');
         await expect(materialsPermission).toBeChecked();
@@ -344,21 +346,23 @@ test.describe('Instructor TA Hub UI', () => {
         await expect(card.locator(`#materials-permission-${taId}`)).not.toBeChecked();
         await expect(card.locator(`#flags-permission-${taId}`)).not.toBeChecked();
 
-        await card.locator(`#materials-permission-${taId}`).check();
+        // The checkboxes are visually hidden behind the toggle-switch
+        // styling; click the label (as a real user would) instead.
+        await card.locator(`label.permission-toggle:has(#materials-permission-${taId})`).click();
         await expect(page.locator('.notification.success')).toContainText(
             `Course Materials access enabled for TA: ${taUser.displayName}`,
             { timeout: 15_000 }
         );
         await expect(card.locator(`#materials-permission-${taId}`)).toBeChecked();
 
-        await card.locator(`#flags-permission-${taId}`).check();
+        await card.locator(`label.permission-toggle:has(#flags-permission-${taId})`).click();
         await expect(page.locator('.notification.success').last()).toContainText(
             `Flagged Content access enabled for TA: ${taUser.displayName}`,
             { timeout: 15_000 }
         );
         await expect(card.locator(`#flags-permission-${taId}`)).toBeChecked();
 
-        await card.locator(`#materials-permission-${taId}`).uncheck();
+        await card.locator(`label.permission-toggle:has(#materials-permission-${taId})`).click();
         await expect(page.locator('.notification.success').last()).toContainText(
             `Course Materials access disabled for TA: ${taUser.displayName}`,
             { timeout: 15_000 }
@@ -398,7 +402,9 @@ test.describe('Instructor TA Hub UI', () => {
         await expect(card.locator(`#settings-permission-${taId}`)).not.toBeChecked();
 
         // Manually toggling one checkbox afterward should drop the dropdown to "Custom".
-        await card.locator(`#flags-permission-${taId}`).check();
+        // The checkbox is visually hidden behind the toggle-switch styling;
+        // click the label (as a real user would) instead.
+        await card.locator(`label.permission-toggle:has(#flags-permission-${taId})`).click();
         await expect(page.locator('.notification.success').last()).toContainText(
             `Flagged Content access enabled for TA: ${taUser.displayName}`,
             { timeout: 15_000 }
