@@ -1131,8 +1131,8 @@ function createFlagElement(flag) {
                     <textarea id="edit-flag-description-${flag.flagId}" class="message-textarea" rows="3" maxlength="2000" required>${escapeHtml(flag.flagDescription)}</textarea>
                 </div>
                 <div class="form-actions-row">
-                    <button type="button" class="action-btn save-flag-edit-btn" onclick="saveFlagEdit('${flag.flagId}')">Save</button>
-                    <button type="button" class="action-btn cancel-btn" onclick="hideEditFlagForm('${flag.flagId}')">Cancel</button>
+                    <button type="button" class="btn-primary save-flag-edit-btn" onclick="saveFlagEdit('${flag.flagId}')">Save</button>
+                    <button type="button" class="btn-secondary cancel-flag-edit-btn" onclick="hideEditFlagForm('${flag.flagId}')">Cancel</button>
                 </div>
             </div>
         </div>
@@ -1426,7 +1426,7 @@ function hideEditFlagForm(flagId) {
  */
 async function saveFlagEdit(flagId) {
     const saveButton = document.querySelector(`#edit-flag-form-${flagId} .save-flag-edit-btn`);
-    const cancelButton = document.querySelector(`#edit-flag-form-${flagId} .cancel-btn`);
+    const cancelButton = document.querySelector(`#edit-flag-form-${flagId} .cancel-flag-edit-btn`);
     try {
         const reasonSelect = document.getElementById(`edit-flag-reason-${flagId}`);
         const descriptionTextarea = document.getElementById(`edit-flag-description-${flagId}`);
