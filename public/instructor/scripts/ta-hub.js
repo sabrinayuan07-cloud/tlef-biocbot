@@ -433,7 +433,7 @@ function displayTAs() {
 
                 <div class="ta-actions">
                     <button type="button" class="btn-small btn-secondary" onclick="openRemoveFromCourseModal('${ta.userId}')">Remove from this course<span class="visually-hidden">: ${displayLabel}</span></button>
-                    <button type="button" class="btn-small btn-danger" onclick="openRemoveTAModal('${ta.userId}')">Remove<span class="visually-hidden">: ${displayLabel}</span></button>
+                    <button type="button" class="btn-small btn-danger" onclick="openRemoveTAModal('${ta.userId}')">Remove from all courses<span class="visually-hidden">: ${displayLabel}</span></button>
                 </div>
             </div>
         `;
@@ -479,13 +479,13 @@ function openRemoveTAModal(taId) {
     taRemoveScope = null;
     const ta = currentTAs.find(t => t.userId === taId);
     const taName = ta ? (ta.displayName || ta.username || ta.userId) : taId;
-    showRemoveTAModal(taName, ' from all courses?');
+    showRemoveTAModal(taName, ' from all courses?', 'Remove from all courses');
 }
 
 /**
  * Open the remove-TA modal scoped to just the course this card is showing,
  * leaving the TA in place in any other course they're assigned to - the
- * counterpart to the global "Remove" button above it.
+ * counterpart to the global "Remove from all courses" button above it.
  */
 function openRemoveFromCourseModal(taId) {
     const ta = currentTAs.find(t => t.userId === taId);
@@ -493,14 +493,16 @@ function openRemoveFromCourseModal(taId) {
     taToRemove = taId;
     taRemoveScope = ta.courseId;
     const taName = ta.displayName || ta.username || ta.userId;
-    showRemoveTAModal(taName, ` from ${ta.courseName || 'this course'}? They will stay a TA in any other courses.`);
+    showRemoveTAModal(taName, ` from ${ta.courseName || 'this course'}? They will stay a TA in any other courses.`, 'Remove from this course');
 }
 
 /**
  * Shared by both remove flows - builds the confirmation text via DOM nodes,
- * not innerHTML, so taName can't inject markup.
+ * not innerHTML, so taName can't inject markup. The confirm button's label
+ * also reflects the scope (#799), matching the button that opened it, since
+ * the two remove actions have very different blast radii.
  */
-function showRemoveTAModal(taName, trailingText) {
+function showRemoveTAModal(taName, trailingText, confirmLabel) {
     const modal = document.getElementById('remove-ta-modal');
     if (!modal) return;
     modal.classList.add('show');
@@ -513,6 +515,10 @@ function showRemoveTAModal(taName, trailingText) {
         nameEl.textContent = taName;
         modalBody.append(nameEl);
         modalBody.append(trailingText);
+    }
+    const confirmBtn = document.getElementById('confirm-remove-ta');
+    if (confirmBtn) {
+        confirmBtn.textContent = confirmLabel;
     }
 }
 
