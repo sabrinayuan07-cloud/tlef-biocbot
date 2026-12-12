@@ -2350,8 +2350,8 @@ input:checked+.toggle-slider:before {
 }
 
 .info-modal-header {
-    background: linear-gradient(135deg, #4a90e2, #357abd);
-    color: white;
+    background: linear-gradient(135deg, var(--primary-color), var(--accent-color));
+    color: var(--light-text);
     padding: 20px;
     border-radius: 12px 12px 0 0;
     text-align: center;
@@ -2365,17 +2365,17 @@ input:checked+.toggle-slider:before {
 
 .info-modal-body {
     padding: 24px;
-    color: #333;
+    color: var(--text-primary);
     line-height: 1.6;
     overflow-y: auto;
 }
 
 .info-modal-body h3 {
-    color: #2c3e50;
+    color: var(--text-primary);
     font-size: 18px;
     margin: 20px 0 10px 0;
     font-weight: 600;
-    border-bottom: 2px solid #e9ecef;
+    border-bottom: 2px solid var(--border-color);
     padding-bottom: 6px;
 }
 
@@ -2391,14 +2391,14 @@ input:checked+.toggle-slider:before {
 .info-modal-body li {
     margin: 8px 0;
     font-size: 15px;
-    color: #555;
+    color: var(--text-secondary);
     list-style-type: disc;
 }
 
 .info-modal-footer {
     padding: 20px;
     text-align: center;
-    border-top: 1px solid #eee;
+    border-top: 1px solid var(--border-color);
 }
 
 .info-modal-btn {
@@ -2408,15 +2408,15 @@ input:checked+.toggle-slider:before {
     font-size: 15px;
     font-weight: 600;
     cursor: pointer;
-    background: #f8f9fa;
-    color: #5c636a;
-    border: 2px solid #e9ecef;
+    background: var(--background-color);
+    color: var(--text-secondary);
+    border: 2px solid var(--border-color);
     transition: all 0.2s;
 }
 
 .info-modal-btn:hover {
-    background: #e9ecef;
-    color: #495057;
+    background: var(--border-color);
+    color: var(--text-primary);
 }
 
 .chat-survey-overlay {
