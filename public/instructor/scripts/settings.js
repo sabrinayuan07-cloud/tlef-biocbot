@@ -584,9 +584,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Load privacy settings (anonymize students)
             await loadAnonymizeStudentsSetting();
 
-            // Load mental health detection prompt
-            await loadMentalHealthDetectionPrompt();
-
             // Load course lifecycle controls for instructors
             await initializeCourseLifecycle();
 
@@ -599,6 +596,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 await loadInstructorSuperchatLlmKey();
                 await loadQuestionPrompts();
                 await loadSystemAdmins();
+                // Admin-only: the endpoint requires system-admin access, so
+                // only fetch it when the user actually has that permission.
+                await loadMentalHealthDetectionPrompt();
             }
 
             consumeDeferredFlashMessage();
