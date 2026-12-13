@@ -8,6 +8,7 @@ const express = require('express');
 const router = express.Router();
 const CourseModel = require('../models/Course');
 const StudentFlashcardSet = require('../models/StudentFlashcardSet');
+const StudentFlashcardMastery = require('../models/StudentFlashcardMastery');
 const { hasPermission } = require('../services/permissions');
 
 router.use(express.json());
@@ -298,6 +299,7 @@ router.delete('/student/:setId', async (req, res) => {
         assertSetBelongsToCourse(existing, courseId);
 
         await StudentFlashcardSet.deleteSet(db, req.params.setId, req.user.userId);
+        await StudentFlashcardMastery.deleteMasteryForSet(db, req.params.setId);
         return res.json({ success: true, message: 'Flashcard set deleted' });
     } catch (error) {
         if (error.status === 404) return res.status(404).json({ success: false, message: error.message });
@@ -453,6 +455,68 @@ router.put('/student/:setId/cards/:cardId/reports/:reportId/dismiss', async (req
         if (error.status === 404) return res.status(404).json({ success: false, message: error.message });
         console.error('Error dismissing report:', error);
         return res.status(400).json({ success: false, message: error.message || 'Unable to dismiss report' });
+    }
+});
+
+/**
+ * Quizlet-style "Still learning" / "Know it" tracking (#785). Per-viewer,
+ * not author-only like toggleCardHidden - any enrolled student practicing a
+ * shared Class Set needs their own mastery against cards they don't own.
+ */
+router.get('/student/:setId/mastery', async (req, res) => {
+    try {
+        const { courseId } = req.query;
+        if (!courseId) return res.status(400).json({ success: false, message: 'courseId is required' });
+        const db = req.app.locals.db;
+        const course = await requireStudentCourse(db, req, res, courseId);
+        if (!course) return;
+
+        const existing = await StudentFlashcardSet.getSetById(db, req.params.setId);
+        assertSetBelongsToCourse(existing, courseId);
+        if (existing.isPrivate === true && existing.authorId !== req.user.userId) {
+            return res.status(404).json({ success: false, message: 'Flashcard set not found' });
+        }
+
+        const mastery = await StudentFlashcardMastery.getMastery(db, req.user.userId, req.params.setId);
+        return res.json({ success: true, data: (mastery && mastery.cardMastery) || {} });
+    } catch (error) {
+        if (error.status === 404) return res.status(404).json({ success: false, message: error.message });
+        console.error('Error loading flashcard mastery:', error);
+        return res.status(500).json({ success: false, message: 'Unable to load progress' });
+    }
+});
+
+router.put('/student/:setId/cards/:cardId/mastery', async (req, res) => {
+    try {
+        const { courseId, rating } = req.body;
+        if (!courseId) return res.status(400).json({ success: false, message: 'courseId is required' });
+        if (rating !== 'known' && rating !== 'learning') {
+            return res.status(400).json({ success: false, message: 'rating must be "known" or "learning"' });
+        }
+        const db = req.app.locals.db;
+        const course = await requireStudentCourse(db, req, res, courseId);
+        if (!course) return;
+
+        const existing = await StudentFlashcardSet.getSetById(db, req.params.setId);
+        assertSetBelongsToCourse(existing, courseId);
+        if (existing.isPrivate === true && existing.authorId !== req.user.userId) {
+            return res.status(404).json({ success: false, message: 'Flashcard set not found' });
+        }
+        const cardExists = (existing.cards || []).some(card => card.cardId === req.params.cardId);
+        if (!cardExists) return res.status(404).json({ success: false, message: 'Card not found' });
+
+        const mastery = await StudentFlashcardMastery.markCard(db, {
+            studentId: req.user.userId,
+            setId: req.params.setId,
+            courseId,
+            cardId: req.params.cardId,
+            rating
+        });
+        return res.json({ success: true, data: (mastery && mastery.cardMastery) || {} });
+    } catch (error) {
+        if (error.status === 404) return res.status(404).json({ success: false, message: error.message });
+        console.error('Error saving flashcard mastery:', error);
+        return res.status(500).json({ success: false, message: 'Unable to save progress' });
     }
 });
 

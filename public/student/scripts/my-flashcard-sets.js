@@ -19,13 +19,16 @@
     let units = [];
     let editingSetId = null; // null while creating a new set
     let pendingAccess = { isPrivate: false, isAnonymous: false };
-    let practiceCards = [];
+    let practiceAllCards = []; // the full set, fetched once per practice session (#785)
+    let practiceCards = []; // the current working list - all cards, or just "still learning" during a relearn round
     let practiceOriginalOrder = [];
     let practiceShuffleEnabled = false;
     let practiceSetId = null;
     let practiceIndex = 0;
     let practiceFlipped = false;
     let practiceHasFlippedOnce = false;
+    let practiceMastery = {}; // cardId -> 'known' | 'learning', seeded from the server and updated as the student marks cards (#785)
+    let practiceMarking = false; // guards against double-firing while a mark request is in flight
     let dragSourceRow = null;
     let initialSnapshot = null; // new-set mode only - drives the discard-confirm
     let savedMeta = { title: '', description: '', unitNames: [] }; // existing-set mode - last-autosaved title/description/units
@@ -142,6 +145,21 @@
             restartPractice();
         });
 
+        document.getElementById('my-set-practice-still-learning').addEventListener('click', (event) => {
+            markCurrentCard('learning');
+            event.currentTarget.blur();
+        });
+        document.getElementById('my-set-practice-know-it').addEventListener('click', (event) => {
+            markCurrentCard('known');
+            event.currentTarget.blur();
+        });
+        document.getElementById('my-set-practice-complete-relearn').addEventListener('click', practiceStillLearningOnly);
+        document.getElementById('my-set-practice-complete-restart').addEventListener('click', restartWholeSetFromComplete);
+        document.getElementById('my-set-practice-complete-back').addEventListener('click', () => {
+            document.getElementById('my-set-practice-complete').style.display = 'none';
+            showList();
+        });
+
         // Blurred after use like the nav/expand/shuffle/restart buttons -
         // these are role="button" spans, which the app-wide focus ring rule
         // ([role="button"]:focus-visible) also covers, so a click here would
@@ -188,14 +206,17 @@
                 return;
             }
             if (event.target.closest('input, textarea, select')) return;
+            // Repurposed from plain navigation (#785): Left marks "Still
+            // learning", Right marks "Know it", each marking and advancing
+            // in one motion. Prev/Next *buttons* still just navigate.
             if (event.key === 'ArrowLeft') {
                 event.preventDefault();
-                movePractice(practiceIndex - 1, 'prev');
+                markCurrentCard('learning');
                 return;
             }
             if (event.key === 'ArrowRight') {
                 event.preventDefault();
-                movePractice(practiceIndex + 1, 'next');
+                markCurrentCard('known');
                 return;
             }
             if (event.target.closest('button, a') && event.target.id !== 'my-set-practice-flip-card') return;
@@ -414,6 +435,7 @@
         document.getElementById('my-sets-new-btn').style.display = '';
         document.getElementById('my-set-editor').style.display = 'none';
         document.getElementById('my-set-practice').style.display = 'none';
+        document.getElementById('my-set-practice-complete').style.display = 'none';
         document.getElementById('my-sets-list').style.display = '';
         editingSetId = null;
         initialSnapshot = null;
@@ -955,18 +977,127 @@
         // the form sense.
         practiceSetId = set.setId;
         editingSetId = null;
-        practiceCards = (set.cards || []).filter(card => card.visible !== false && !card.hiddenByAuthor);
+        practiceAllCards = (set.cards || []).filter(card => card.visible !== false && !card.hiddenByAuthor);
+        practiceCards = practiceAllCards.slice();
         practiceOriginalOrder = practiceCards.slice();
         practiceShuffleEnabled = false;
         practiceIndex = 0;
         practiceFlipped = false;
         practiceHasFlippedOnce = false;
+        practiceMastery = {};
         document.getElementById('my-sets-new-btn').style.display = 'none';
         document.getElementById('my-set-editor').style.display = 'none';
         document.getElementById('my-sets-list').style.display = 'none';
+        document.getElementById('my-set-practice-complete').style.display = 'none';
         document.getElementById('my-set-practice').style.display = '';
         document.getElementById('my-set-practice').classList.remove('sfs-practice-fullscreen');
         document.getElementById('my-set-practice-title').textContent = set.title;
+        renderPracticeCard();
+        loadPracticeMastery();
+    }
+
+    /** Prior mastery, carried across sessions/devices (#785) - loaded after
+     * the first card is already showing, so a slow request never delays
+     * entering practice; it only affects the completion-screen tally for
+     * cards the student doesn't re-mark this session. */
+    async function loadPracticeMastery() {
+        try {
+            const courseId = getCurrentCourseId();
+            const response = await fetch(`/api/student-flashcard-sets/student/${encodeURIComponent(practiceSetId)}/mastery?courseId=${encodeURIComponent(courseId)}`, { credentials: 'include' });
+            const result = await response.json();
+            if (result.success) practiceMastery = result.data || {};
+        } catch (error) {
+            console.error('Error loading flashcard mastery:', error);
+        }
+    }
+
+    /**
+     * Mark the current card and advance in one motion (#785) - repurposes
+     * what used to be plain ArrowLeft/ArrowRight navigation, and backs the
+     * two visible "Still learning"/"Know it" buttons. Disabled mid-request
+     * so a fast double-press can't fire two marks for one card.
+     */
+    async function markCurrentCard(rating) {
+        const card = practiceCards[practiceIndex];
+        if (!card || !card.cardId || practiceMarking) return;
+
+        practiceMarking = true;
+        document.getElementById('my-set-practice-still-learning').disabled = true;
+        document.getElementById('my-set-practice-know-it').disabled = true;
+        try {
+            const courseId = getCurrentCourseId();
+            const response = await fetch(`/api/student-flashcard-sets/student/${encodeURIComponent(practiceSetId)}/cards/${encodeURIComponent(card.cardId)}/mastery`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ courseId, rating })
+            });
+            const result = await response.json();
+            if (!result.success) throw new Error(result.message || 'Unable to save progress');
+
+            practiceMastery[card.cardId] = rating;
+            if (practiceIndex >= practiceCards.length - 1) {
+                showPracticeComplete();
+            } else {
+                movePractice(practiceIndex + 1, 'next');
+            }
+        } catch (error) {
+            console.error('Error saving flashcard mastery:', error);
+            showNotification(error.message || 'Unable to save progress', 'error');
+        } finally {
+            practiceMarking = false;
+            document.getElementById('my-set-practice-still-learning').disabled = false;
+            document.getElementById('my-set-practice-know-it').disabled = false;
+        }
+    }
+
+    /** A card the student never got to this session keeps no entry here,
+     * which counts as "still learning" below - an unconfirmed card is never
+     * silently treated as known. */
+    function showPracticeComplete() {
+        const knownCount = practiceCards.filter(card => practiceMastery[card.cardId] === 'known').length;
+        const learningCount = practiceCards.length - knownCount;
+
+        document.getElementById('my-set-practice').style.display = 'none';
+        document.getElementById('my-set-practice').classList.remove('sfs-practice-fullscreen');
+        document.getElementById('my-set-practice-complete').style.display = '';
+        document.getElementById('my-set-practice-complete-summary').textContent =
+            `${knownCount} of ${practiceCards.length} card${practiceCards.length === 1 ? '' : 's'} marked Know it. ${learningCount} still learning.`;
+
+        const relearnBtn = document.getElementById('my-set-practice-complete-relearn');
+        relearnBtn.style.display = learningCount === 0 ? 'none' : '';
+    }
+
+    /** Narrows the working deck to only the cards NOT marked "known" and
+     * loops back through the same practice flow - the "repractice just the
+     * ones you haven't learned yet" the issue asks for. */
+    function practiceStillLearningOnly() {
+        const stillLearning = practiceCards.filter(card => practiceMastery[card.cardId] !== 'known');
+        if (!stillLearning.length) return;
+
+        practiceCards = stillLearning;
+        practiceOriginalOrder = practiceCards.slice();
+        practiceShuffleEnabled = false;
+        practiceIndex = 0;
+        practiceFlipped = false;
+        practiceHasFlippedOnce = false;
+        document.getElementById('my-set-practice-complete').style.display = 'none';
+        document.getElementById('my-set-practice').style.display = '';
+        renderPracticeCard();
+    }
+
+    /** Back to every card in the set, not just whatever subset a relearn
+     * round narrowed down to - existing marks are kept, only the position
+     * resets, same as the mid-session "Restart flashcards" settings item. */
+    function restartWholeSetFromComplete() {
+        practiceCards = practiceAllCards.slice();
+        practiceOriginalOrder = practiceCards.slice();
+        practiceShuffleEnabled = false;
+        practiceIndex = 0;
+        practiceFlipped = false;
+        practiceHasFlippedOnce = false;
+        document.getElementById('my-set-practice-complete').style.display = 'none';
+        document.getElementById('my-set-practice').style.display = '';
         renderPracticeCard();
     }
 

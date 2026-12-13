@@ -188,6 +188,75 @@ describe('student-flashcard-sets student routes', () => {
         expect(updateRes.body.data.isPrivate).toBe(false);
     });
 
+    // -------------------- Mastery tracking (#785) --------------------
+
+    test('a peer can mark mastery on a card they do not own, scoped to themselves', async () => {
+        const db = courseDb();
+        const set = await seedSet(db);
+        const cardId = set.cards[0].cardId;
+
+        const markRes = await request(app({ db, user: studentB }))
+            .put(`/student/${set.setId}/cards/${cardId}/mastery`)
+            .send({ courseId: 'C1', rating: 'known' });
+        expect(markRes.status).toBe(200);
+        expect(markRes.body.data).toEqual({ [cardId]: 'known' });
+
+        // The author's own mastery on the same card is untouched - this is
+        // peer-B's personal progress, not a property of the shared card.
+        const authorMastery = await request(app({ db, user: studentA })).get(`/student/${set.setId}/mastery?courseId=C1`);
+        expect(authorMastery.body.data).toEqual({});
+    });
+
+    test('any rating other than "known" is rejected outright', async () => {
+        const db = courseDb();
+        const set = await seedSet(db);
+        const cardId = set.cards[0].cardId;
+
+        const res = await request(app({ db, user: studentA }))
+            .put(`/student/${set.setId}/cards/${cardId}/mastery`)
+            .send({ courseId: 'C1', rating: 'sort-of' });
+        expect(res.status).toBe(400);
+    });
+
+    test('marking a nonexistent card 404s', async () => {
+        const db = courseDb();
+        const set = await seedSet(db);
+
+        const res = await request(app({ db, user: studentA }))
+            .put(`/student/${set.setId}/cards/not-a-real-card/mastery`)
+            .send({ courseId: 'C1', rating: 'known' });
+        expect(res.status).toBe(404);
+    });
+
+    test('a private set rejects a peer marking mastery, even with a known cardId', async () => {
+        const db = courseDb();
+        const privateSet = await seedSet(db, { title: 'Private draft', isPrivate: true });
+        const cardId = privateSet.cards[0].cardId;
+
+        const markRes = await request(app({ db, user: studentB }))
+            .put(`/student/${privateSet.setId}/cards/${cardId}/mastery`)
+            .send({ courseId: 'C1', rating: 'known' });
+        expect(markRes.status).toBe(404);
+
+        const getRes = await request(app({ db, user: studentB })).get(`/student/${privateSet.setId}/mastery?courseId=C1`);
+        expect(getRes.status).toBe(404);
+    });
+
+    test('deleting a set also deletes its mastery records', async () => {
+        const db = courseDb();
+        const set = await seedSet(db);
+        const cardId = set.cards[0].cardId;
+        await request(app({ db, user: studentA }))
+            .put(`/student/${set.setId}/cards/${cardId}/mastery`)
+            .send({ courseId: 'C1', rating: 'known' });
+
+        const StudentFlashcardMastery = require('../../../src/models/StudentFlashcardMastery');
+        expect(await StudentFlashcardMastery.getMastery(db, 's1', set.setId)).not.toBeNull();
+
+        await request(app({ db, user: studentA })).delete(`/student/${set.setId}?courseId=C1`);
+        expect(await StudentFlashcardMastery.getMastery(db, 's1', set.setId)).toBeNull();
+    });
+
     test('dragging cards into a new order persists via the reorder endpoint', async () => {
         const db = courseDb();
         const set = await seedSet(db, { cards: [{ front: 'Q1', back: 'A1' }, { front: 'Q2', back: 'A2' }] });

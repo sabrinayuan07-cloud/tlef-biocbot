@@ -156,6 +156,10 @@
                         </div>
                         <span class="sfs-shuffle-toast" id="class-set-shuffle-toast" aria-live="polite"></span>
                     </div>
+                    <div class="sfs-mastery-actions">
+                        <button type="button" id="class-set-still-learning" class="sfs-mastery-btn sfs-mastery-btn-learning">Still learning</button>
+                        <button type="button" id="class-set-know-it" class="sfs-mastery-btn sfs-mastery-btn-known">Know it</button>
+                    </div>
                     <div class="sfs-flip-bottom-row">
                         <span class="sfs-flip-bottom-spacer" aria-hidden="true"></span>
                         <div class="sfs-flip-controls">
@@ -179,6 +183,18 @@
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="8 3 3 3 3 8"></polyline><polyline points="16 3 21 3 21 8"></polyline><polyline points="3 16 3 21 8 21"></polyline><polyline points="16 21 21 21 21 16"></polyline></svg>
                             </button>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Shown once every card has been marked Still learning / Know it (#785) -->
+                <div id="class-set-complete" class="sfs-practice-complete" style="display: none;">
+                    <div class="sfs-practice-complete-icon" aria-hidden="true">🎉</div>
+                    <h2>Nice work!</h2>
+                    <p id="class-set-complete-summary" class="sfs-practice-complete-summary"></p>
+                    <div class="sfs-practice-complete-actions">
+                        <button type="button" id="class-set-complete-relearn" class="primary-button">Practice still-learning cards</button>
+                        <button type="button" id="class-set-complete-restart" class="secondary-button">Restart whole set</button>
+                        <button type="button" id="class-set-complete-back" class="secondary-button">Back to Class Sets</button>
                     </div>
                 </div>
 
@@ -314,6 +330,10 @@
                         </div>
                         <span class="sfs-shuffle-toast" id="my-set-practice-shuffle-toast" aria-live="polite"></span>
                     </div>
+                    <div class="sfs-mastery-actions">
+                        <button type="button" id="my-set-practice-still-learning" class="sfs-mastery-btn sfs-mastery-btn-learning">Still learning</button>
+                        <button type="button" id="my-set-practice-know-it" class="sfs-mastery-btn sfs-mastery-btn-known">Know it</button>
+                    </div>
                     <div class="sfs-flip-bottom-row">
                         <span class="sfs-flip-bottom-spacer" aria-hidden="true"></span>
                         <div class="sfs-flip-controls">
@@ -337,6 +357,18 @@
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="8 3 3 3 3 8"></polyline><polyline points="16 3 21 3 21 8"></polyline><polyline points="3 16 3 21 8 21"></polyline><polyline points="16 21 21 21 21 16"></polyline></svg>
                             </button>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Shown once every card has been marked Still learning / Know it (#785) -->
+                <div id="my-set-practice-complete" class="sfs-practice-complete" style="display: none;">
+                    <div class="sfs-practice-complete-icon" aria-hidden="true">🎉</div>
+                    <h2>Nice work!</h2>
+                    <p id="my-set-practice-complete-summary" class="sfs-practice-complete-summary"></p>
+                    <div class="sfs-practice-complete-actions">
+                        <button type="button" id="my-set-practice-complete-relearn" class="primary-button">Practice still-learning cards</button>
+                        <button type="button" id="my-set-practice-complete-restart" class="secondary-button">Restart whole set</button>
+                        <button type="button" id="my-set-practice-complete-back" class="secondary-button">Back to My Sets</button>
                     </div>
                 </div>
 
