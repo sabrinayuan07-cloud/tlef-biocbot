@@ -11,13 +11,16 @@
 (function () {
     let initialized = false;
     let currentSetId = null;
-    let currentCards = [];
+    let allCards = []; // the full set, fetched once per study session (#785)
+    let currentCards = []; // the current working list - all cards, or just "still learning" during a relearn round
     let originalCardOrder = [];
     let shuffleEnabled = false;
     let currentIndex = 0;
     let flipped = false;
     let hasFlippedOnce = false;
     let reportCardId = null;
+    let cardMastery = {}; // cardId -> 'known' | 'learning', seeded from the server and updated as the student marks cards (#785)
+    let markingCard = false; // guards against double-firing while a mark request is in flight
 
     /** Escapes quotes too (not just the textContent->innerHTML trick's
      * &, <, >) since callers also interpolate this into double-quoted HTML
@@ -88,6 +91,21 @@
             restartStudy();
         });
 
+        document.getElementById('class-set-still-learning').addEventListener('click', (event) => {
+            markCurrentCard('learning');
+            event.currentTarget.blur();
+        });
+        document.getElementById('class-set-know-it').addEventListener('click', (event) => {
+            markCurrentCard('known');
+            event.currentTarget.blur();
+        });
+        document.getElementById('class-set-complete-relearn').addEventListener('click', practiceStillLearningOnly);
+        document.getElementById('class-set-complete-restart').addEventListener('click', restartWholeSetFromComplete);
+        document.getElementById('class-set-complete-back').addEventListener('click', () => {
+            document.getElementById('class-set-complete').style.display = 'none';
+            showList();
+        });
+
         // Blurred after use like the nav/expand/shuffle/restart buttons -
         // these are role="button" spans, which the app-wide focus ring rule
         // ([role="button"]:focus-visible) also covers, so a click here would
@@ -117,14 +135,17 @@
                 return;
             }
             if (event.target.closest('input, textarea, select')) return;
+            // Repurposed from plain navigation (#785): Left marks "Still
+            // learning", Right marks "Know it", each marking and advancing
+            // in one motion. Prev/Next *buttons* still just navigate.
             if (event.key === 'ArrowLeft') {
                 event.preventDefault();
-                moveTo(currentIndex - 1, 'prev');
+                markCurrentCard('learning');
                 return;
             }
             if (event.key === 'ArrowRight') {
                 event.preventDefault();
-                moveTo(currentIndex + 1, 'next');
+                markCurrentCard('known');
                 return;
             }
             if (event.target.closest('button, a') && event.target.id !== 'class-set-flip-card') return;
@@ -238,18 +259,127 @@
             document.getElementById('class-set-title').textContent = set.title;
             document.getElementById('class-set-meta').textContent = `By ${set.authorName} - ${formatUnitNames(set.unitNames)}`;
             document.getElementById('class-set-study').classList.remove('sfs-practice-fullscreen');
-            currentCards = set.cards || [];
+            document.getElementById('class-set-complete').style.display = 'none';
+            allCards = set.cards || [];
+            currentCards = allCards.slice();
             originalCardOrder = currentCards.slice();
             shuffleEnabled = false;
             currentIndex = 0;
             flipped = false;
             hasFlippedOnce = false;
+            cardMastery = {};
             renderCurrentCard();
+            loadMastery();
         } catch (error) {
             console.error('Error opening class set:', error);
             showNotification(error.message || 'Unable to open this set', 'error');
             showList();
         }
+    }
+
+    /** Prior mastery, carried across sessions/devices (#785) - loaded after
+     * the first card is already showing, so a slow request never delays
+     * entering study; it only affects the completion-screen tally for cards
+     * the student doesn't re-mark this session. */
+    async function loadMastery() {
+        try {
+            const courseId = getCurrentCourseId();
+            const response = await fetch(`/api/student-flashcard-sets/student/${encodeURIComponent(currentSetId)}/mastery?courseId=${encodeURIComponent(courseId)}`, { credentials: 'include' });
+            const result = await response.json();
+            if (result.success) cardMastery = result.data || {};
+        } catch (error) {
+            console.error('Error loading flashcard mastery:', error);
+        }
+    }
+
+    /**
+     * Mark the current card and advance in one motion (#785) - repurposes
+     * what used to be plain ArrowLeft/ArrowRight navigation, and backs the
+     * two visible "Still learning"/"Know it" buttons. Disabled mid-request
+     * so a fast double-press can't fire two marks for one card.
+     */
+    async function markCurrentCard(rating) {
+        const card = currentCards[currentIndex];
+        if (!card || !card.cardId || markingCard) return;
+
+        markingCard = true;
+        document.getElementById('class-set-still-learning').disabled = true;
+        document.getElementById('class-set-know-it').disabled = true;
+        try {
+            const courseId = getCurrentCourseId();
+            const response = await fetch(`/api/student-flashcard-sets/student/${encodeURIComponent(currentSetId)}/cards/${encodeURIComponent(card.cardId)}/mastery`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ courseId, rating })
+            });
+            const result = await response.json();
+            if (!result.success) throw new Error(result.message || 'Unable to save progress');
+
+            cardMastery[card.cardId] = rating;
+            if (currentIndex >= currentCards.length - 1) {
+                showStudyComplete();
+            } else {
+                moveTo(currentIndex + 1, 'next');
+            }
+        } catch (error) {
+            console.error('Error saving flashcard mastery:', error);
+            showNotification(error.message || 'Unable to save progress', 'error');
+        } finally {
+            markingCard = false;
+            document.getElementById('class-set-still-learning').disabled = false;
+            document.getElementById('class-set-know-it').disabled = false;
+        }
+    }
+
+    /** A card the student never got to this session keeps no entry here,
+     * which counts as "still learning" below - an unconfirmed card is never
+     * silently treated as known. */
+    function showStudyComplete() {
+        const knownCount = currentCards.filter(card => cardMastery[card.cardId] === 'known').length;
+        const learningCount = currentCards.length - knownCount;
+
+        document.getElementById('class-set-study').style.display = 'none';
+        document.getElementById('class-set-study').classList.remove('sfs-practice-fullscreen');
+        document.getElementById('class-set-complete').style.display = '';
+        document.getElementById('class-set-complete-summary').textContent =
+            `${knownCount} of ${currentCards.length} card${currentCards.length === 1 ? '' : 's'} marked Know it. ${learningCount} still learning.`;
+
+        const relearnBtn = document.getElementById('class-set-complete-relearn');
+        relearnBtn.style.display = learningCount === 0 ? 'none' : '';
+    }
+
+    /** Narrows the working deck to only the cards NOT marked "known" and
+     * loops back through the same study flow - the "repractice just the
+     * ones you haven't learned yet" the issue asks for. */
+    function practiceStillLearningOnly() {
+        const stillLearning = currentCards.filter(card => cardMastery[card.cardId] !== 'known');
+        if (!stillLearning.length) return;
+
+        currentCards = stillLearning;
+        originalCardOrder = currentCards.slice();
+        shuffleEnabled = false;
+        currentIndex = 0;
+        flipped = false;
+        hasFlippedOnce = false;
+        document.getElementById('class-set-complete').style.display = 'none';
+        document.getElementById('class-set-study').style.display = '';
+        renderCurrentCard();
+    }
+
+    /** Back to every card in the set, not just whatever subset a relearn
+     * round narrowed down to - existing marks are kept, only the position
+     * resets, same as the mid-session "Restart flashcards" settings item. */
+    function restartWholeSetFromComplete() {
+        currentCards = allCards.slice();
+        originalCardOrder = currentCards.slice();
+        shuffleEnabled = false;
+        currentIndex = 0;
+        flipped = false;
+        hasFlippedOnce = false;
+        document.getElementById('class-set-complete').style.display = 'none';
+        document.getElementById('class-set-study').style.display = '';
+        renderCurrentCard();
     }
 
     function renderCurrentCard() {
@@ -385,6 +515,7 @@
 
     function showList() {
         document.getElementById('class-set-study').style.display = 'none';
+        document.getElementById('class-set-complete').style.display = 'none';
         document.getElementById('class-sets-list').style.display = '';
         currentSetId = null;
         currentCards = [];
