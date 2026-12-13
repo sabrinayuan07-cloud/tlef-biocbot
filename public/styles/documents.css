@@ -272,6 +272,7 @@ li.objective-display-item > .objective-display-row {
 
 .accordion-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 16px;
     padding: 15px;
@@ -292,6 +293,7 @@ li.objective-display-item > .objective-display-row {
 
 .header-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 16px;
     margin-left: auto;
