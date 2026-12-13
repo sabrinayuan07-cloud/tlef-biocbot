@@ -968,11 +968,7 @@ test.describe('flagged.js — TA sidebar wiring and navigation', () => {
         expect(page.url()).toContain(`courseId=${COURSE_ID}`);
     });
 
-    // Flaky as of #596 (removing flagged.js's redundant initAuth() call sped up
-    // page init enough to expose a pre-existing race against this link's
-    // un-prevented href="#" default navigation). See #599 for root cause and
-    // what a real fix needs.
-    test.fixme('TA cannot navigate when the selected course denies that feature — shows a notification and stays put', async ({ page, context }) => {
+    test('TA cannot navigate when the selected course denies that feature — shows a notification and stays put', async ({ page, context }) => {
         await context.addInitScript((id) => {
             try { localStorage.setItem('selectedCourseId', id); } catch (e) { /* noop */ }
         }, COURSE_ID);
@@ -987,9 +983,22 @@ test.describe('flagged.js — TA sidebar wiring and navigation', () => {
         });
 
         await page.goto(`/instructor/flagged?courseId=${COURSE_ID}`);
-        await expect(page.locator('#ta-my-courses-link')).toBeHidden({ timeout: 15_000 });
+        await expect(page.locator('#user-role')).toHaveText('Teaching Assistant', { timeout: 15_000 });
+        // #ta-my-courses-link's parent <li> is display:none in the static HTML,
+        // so toBeHidden() on the link is true at T=0 regardless of whether any
+        // JS has run — it proves nothing about the click handler being
+        // attached (#599). updateTANavigationBasedOnPermissions() sets the
+        // link's *own* inline style directly, and only runs strictly after
+        // setupTANavigationHandlers() has already attached that handler
+        // (both are called from the same synchronous block) — so waiting for
+        // this is a genuine "handler is attached" signal, not just "role
+        // rendered".
+        await page.waitForFunction(
+            () => document.getElementById('ta-my-courses-link')?.style.display === 'none',
+            { timeout: 15_000 }
+        );
         // Force visibility for click (updateTANavigationBasedOnPermissions hides
-        // the link otherwise — but the handler is still wired up).
+        // the link otherwise — but the handler is already confirmed wired up above).
         await page.evaluate(() => {
             const navItem = document.getElementById('ta-courses-nav');
             const link = document.getElementById('ta-my-courses-link');
@@ -1006,11 +1015,7 @@ test.describe('flagged.js — TA sidebar wiring and navigation', () => {
         expect(page.url()).toBe(startUrl);
     });
 
-    // Flaky as of #596 (removing flagged.js's redundant initAuth() call sped up
-    // page init enough to expose a pre-existing race against this link's
-    // un-prevented href="#" default navigation, plus a 2s onboarding-redirect
-    // timer). See #599 for root cause and what a real fix needs.
-    test.fixme('TA with zero assigned courses gets a warning notification on navigation attempts', async ({ page }) => {
+    test('TA with zero assigned courses gets a warning notification on navigation attempts', async ({ page }) => {
         await installFlaggedRoutes(page, {
             role: 'ta',
             userId: TA_ID,
@@ -1028,6 +1033,15 @@ test.describe('flagged.js — TA sidebar wiring and navigation', () => {
         await page.goto('/instructor/flagged');
         // Wait until auth + sidebar setup has run.
         await expect(page.locator('#user-role')).toHaveText('Teaching Assistant', { timeout: 15_000 });
+        // Same deterministic "click handler attached" signal as the test
+        // above (#599) — with zero courses, window.taPermissions ends up {}
+        // too, so updateTANavigationBasedOnPermissions() takes the same
+        // hasPermissionForFeature('courses') === false branch and sets this
+        // element's own inline style, strictly after the handler is attached.
+        await page.waitForFunction(
+            () => document.getElementById('ta-my-courses-link')?.style.display === 'none',
+            { timeout: 15_000 }
+        );
 
         // Trigger checkTAPermissionsAndNavigate via the click handler. The link
         // is hidden — toggle display so the click reaches the JS handler.
