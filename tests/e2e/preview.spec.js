@@ -264,6 +264,46 @@ test.describe('starting a preview', () => {
             await api.dispose();
         }
     });
+
+    test('skipTerms pre-accepts the terms agreement for the sandbox student only (#719)', async ({ baseURL }) => {
+        const api = await apiAs(baseURL, 'instructor');
+        try {
+            await withDb((/** @type {any} */ db) =>
+                db.collection('userAgreements').deleteMany({ userId: previewUserId }));
+
+            const res = await api.post('/api/preview/start', { data: { courseId: COURSE_ID, skipTerms: true } });
+            expect(res.ok()).toBeTruthy();
+
+            const agreement = await withDb((/** @type {any} */ db) =>
+                db.collection('userAgreements').findOne({ userId: previewUserId }));
+            expect(agreement).toBeTruthy();
+            expect(agreement.hasAgreed).toBe(true);
+            expect(agreement.userType).toBe('student');
+
+            // The real instructor's own agreement row must be untouched.
+            const instructorAgreement = await withDb((/** @type {any} */ db) =>
+                db.collection('userAgreements').findOne({ userId: instructorId }));
+            expect(instructorAgreement?.userId).not.toBe(previewUserId);
+        } finally {
+            await api.dispose();
+        }
+    });
+
+    test('without skipTerms, no agreement is pre-accepted for the sandbox student', async ({ baseURL }) => {
+        const api = await apiAs(baseURL, 'instructor');
+        try {
+            await withDb((/** @type {any} */ db) =>
+                db.collection('userAgreements').deleteMany({ userId: previewUserId }));
+
+            await startPreview(api);
+
+            const agreement = await withDb((/** @type {any} */ db) =>
+                db.collection('userAgreements').findOne({ userId: previewUserId }));
+            expect(agreement).toBeFalsy();
+        } finally {
+            await api.dispose();
+        }
+    });
 });
 
 // ---------------------------------------------------------------------------
@@ -865,6 +905,22 @@ test.describe('preview UI', () => {
         await expect(page.locator('#nav-student-preview-skip')).toBeHidden();
         await page.locator('#nav-student-preview').click();
         await expect(page.locator('#nav-student-preview-skip')).toBeChecked();
+    });
+
+    test('the "Skip terms agreement" checkbox is checked by default, unlike "Skip tutorial" (#719)', async ({ page }) => {
+        await page.goto('/instructor/home');
+        await page.locator('#nav-student-preview').click();
+
+        const skipTerms = page.locator('#nav-student-preview-skip-terms');
+        await expect(skipTerms).toBeVisible();
+        await expect(skipTerms).toBeChecked();
+        await expect(page.locator('#nav-student-preview-skip')).not.toBeChecked();
+
+        // Unchecking and reloading must persist the opt-out, same as tutorial.
+        await skipTerms.uncheck();
+        await page.reload();
+        await page.locator('#nav-student-preview').click();
+        await expect(page.locator('#nav-student-preview-skip-terms')).not.toBeChecked();
     });
 
     test('a real student sees no preview banner', async ({ page, baseURL }) => {

@@ -7,6 +7,7 @@ let currentUser = null;
 let currentLLMTagClasses = [];
 
 const PREVIEW_SKIP_TUTORIAL_KEY = 'biocbot_preview_skip_tutorial';
+const PREVIEW_SKIP_TERMS_KEY = 'biocbot_preview_skip_terms';
 
 const LLM_TAG_CLASS_PATTERN = /^(llm|reasoning)-\d+$/;
 const LLM_TAG_TARGET_SELECTOR = 'body, .chat-container, #chat-messages, .quiz-chat-container, #quiz-chat-messages';
@@ -300,12 +301,18 @@ function addStudentPreviewNavItem() {
         <div class="student-preview-control">
             <a href="#" id="nav-student-preview" aria-expanded="false"
                aria-controls="nav-student-preview-options">View as Student</a>
-            <label class="student-preview-option" id="nav-student-preview-options"
-                   for="nav-student-preview-skip" hidden>
-                <input type="checkbox" id="nav-student-preview-skip">
-                <span class="student-preview-checkbox" aria-hidden="true"></span>
-                <span class="student-preview-option-label">Skip tutorial</span>
-            </label>
+            <div id="nav-student-preview-options" hidden>
+                <label class="student-preview-option" for="nav-student-preview-skip">
+                    <input type="checkbox" id="nav-student-preview-skip">
+                    <span class="student-preview-checkbox" aria-hidden="true"></span>
+                    <span class="student-preview-option-label">Skip tutorial</span>
+                </label>
+                <label class="student-preview-option" for="nav-student-preview-skip-terms">
+                    <input type="checkbox" id="nav-student-preview-skip-terms">
+                    <span class="student-preview-checkbox" aria-hidden="true"></span>
+                    <span class="student-preview-option-label">Skip terms agreement</span>
+                </label>
+            </div>
         </div>
     `;
 
@@ -315,6 +322,7 @@ function addStudentPreviewNavItem() {
     const previewLink = item.querySelector('#nav-student-preview');
     const previewOptions = item.querySelector('#nav-student-preview-options');
     const skipTutorialToggle = item.querySelector('#nav-student-preview-skip');
+    const skipTermsToggle = item.querySelector('#nav-student-preview-skip-terms');
 
     try {
         skipTutorialToggle.checked = localStorage.getItem(PREVIEW_SKIP_TUTORIAL_KEY) === '1';
@@ -330,6 +338,22 @@ function addStudentPreviewNavItem() {
         }
     });
 
+    try {
+        // Checked by default (#719) - only unchecked if the instructor
+        // explicitly opted out on a previous preview.
+        skipTermsToggle.checked = localStorage.getItem(PREVIEW_SKIP_TERMS_KEY) !== '0';
+    } catch (error) {
+        console.warn('Could not restore the preview terms-agreement preference:', error);
+    }
+
+    skipTermsToggle.addEventListener('change', () => {
+        try {
+            localStorage.setItem(PREVIEW_SKIP_TERMS_KEY, skipTermsToggle.checked ? '1' : '0');
+        } catch (error) {
+            console.warn('Could not save the preview terms-agreement preference:', error);
+        }
+    });
+
     previewLink.addEventListener('click', async event => {
         event.preventDefault();
 
@@ -337,11 +361,20 @@ function addStudentPreviewNavItem() {
             previewOptions.hidden = false;
             previewLink.setAttribute('aria-expanded', 'true');
             previewLink.textContent = 'Open as Student';
-            skipTutorialToggle.focus();
+            // Skip terms agreement sits below Skip tutorial, and the nav
+            // scrolls internally (.main-nav { overflow-y: auto }), so it's
+            // easy to miss without this (#719 follow-up). Scrolling the
+            // last option (skip terms) to the bottom edge, rather than the
+            // whole options block to "nearest", is what actually guarantees
+            // it clears the fold on a short viewport. preventScroll stops
+            // the focus() call below from immediately scrolling skip
+            // tutorial back into view and undoing this.
+            skipTermsToggle.closest('.student-preview-option').scrollIntoView({ behavior: 'smooth', block: 'end' });
+            skipTutorialToggle.focus({ preventScroll: true });
             return;
         }
 
-        await startStudentPreview(event.currentTarget, skipTutorialToggle.checked);
+        await startStudentPreview(event.currentTarget, skipTutorialToggle.checked, skipTermsToggle.checked);
     });
 }
 
@@ -397,9 +430,10 @@ function seedPreviewWalkthrough(previewUserId, firstRunCompleted) {
  *
  * @param {HTMLElement} trigger - The clicked nav link, disabled while starting
  * @param {boolean} [skipTutorial=false] - Open with preview onboarding complete
+ * @param {boolean} [skipTerms=false] - Open with the terms agreement pre-accepted (#719)
  * @returns {Promise<void>}
  */
-async function startStudentPreview(trigger, skipTutorial = false) {
+async function startStudentPreview(trigger, skipTutorial = false, skipTerms = false) {
     // Instructor pages do not all resolve course context the same way: the
     // shared auth helper is synchronous, while Course Upload, Flagged Content,
     // and Download Chats provide asynchronous resolvers. Awaiting works for
@@ -420,7 +454,7 @@ async function startStudentPreview(trigger, skipTutorial = false) {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ courseId, skipTutorial })
+            body: JSON.stringify({ courseId, skipTutorial, skipTerms })
         });
 
         const result = await response.json();
