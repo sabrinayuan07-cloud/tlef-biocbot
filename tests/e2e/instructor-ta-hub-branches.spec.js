@@ -106,13 +106,15 @@ test.describe('Instructor TA Hub branch coverage', () => {
         await expect(materialsPermission).not.toBeChecked();
         await expect(flagsPermission).toBeChecked();
 
-        await materialsPermission.click();
+        // The checkboxes are visually hidden behind the toggle-switch
+        // styling; click the label (as a real user would) instead.
+        await card.locator(`label.permission-toggle:has(#materials-permission-${taId})`).click();
         await expect(materialsPermission).toBeChecked();
         const materialsSuccess = `Course Materials access enabled for TA: ${taUser.displayName}`;
         await expect(page.locator('.notification.success').filter({ hasText: materialsSuccess }))
             .toBeVisible();
 
-        await flagsPermission.click();
+        await card.locator(`label.permission-toggle:has(#flags-permission-${taId})`).click();
         await expect(flagsPermission).not.toBeChecked();
         const flagsSuccess = `Flagged Content access disabled for TA: ${taUser.displayName}`;
         await expect(page.locator('.notification.success').filter({ hasText: flagsSuccess }))
@@ -179,7 +181,9 @@ test.describe('Instructor TA Hub branch coverage', () => {
         const flagsPermission = page.locator(`#flags-permission-${taId}`);
         await expect(flagsPermission).toBeChecked({ timeout: 15_000 });
 
-        await flagsPermission.click();
+        // The checkbox is visually hidden behind the toggle-switch styling;
+        // click the label (as a real user would) instead.
+        await page.locator(`label.permission-toggle:has(#flags-permission-${taId})`).click();
 
         // Partial patch: only the toggled key is sent, not the other five.
         expect(putPayload).toEqual({ flags: false });
