@@ -1034,33 +1034,28 @@
 }
 
 /* Quizlet-style mastery tracking (#785), gated behind the Practice toggle
-   in the toolbar below. */
-.sfs-mastery-actions {
-    display: flex;
-    justify-content: center;
-    gap: 14px;
-    margin-top: 16px;
-    width: 100%;
-    max-width: 640px;
-    margin-left: auto;
-    margin-right: auto;
-}
+   in the toolbar below. The X/check mark buttons sit inside
+   .sfs-flip-controls itself (see the gap override there), flanking
+   Prev/Next. */
 
-/* Icon-only mark buttons (X / check) - a light pill background with a
-   colored icon on top, not a colored button fill. Uses darker red/green
-   shades rather than the raw --danger-color/--success-color tokens: both
-   fail WCAG's 3:1 minimum for icons against this light background
-   (measured 4.05:1 / 2.80:1 - the green in particular is well under), these
-   pass comfortably (6.33:1 / 4.83:1). */
+/* Icon-only mark buttons (X / check), sized to match the Prev/Next circles
+   they flank. White against the grey pill (rather than the pill's own
+   --bb-ground shade) so they read as distinct controls, not part of the
+   pill's background. Uses darker red/green shades rather than the raw
+   --danger-color/--success-color tokens: both fail WCAG's 3:1 minimum for
+   icons against this light background (measured 4.05:1 / 2.80:1 - the
+   green in particular is well under), these pass comfortably
+   (6.33:1 / 4.83:1). */
 .sfs-mastery-icon-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 64px;
-    height: 44px;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
     border: none;
-    border-radius: 999px;
-    background: var(--bb-ground, #f2f2f3);
+    border-radius: 50%;
+    background: #fff;
     cursor: pointer;
     transition: background-color 0.2s;
 }
@@ -1110,6 +1105,79 @@
     color: #1e7a34;
 }
 
+/* Big transient "Still learning"/"Know" flash, shown for ~700ms right after
+   marking a card (#785) - immediate confirmation of the action just taken,
+   distinct from the small persistent status badge above (which answers
+   "what did I mark this card as" any time you're looking at it, not just
+   the instant you mark it). Centered over the card, pointer-events:none so
+   it never blocks a click underneath. */
+.sfs-mastery-flash {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.9);
+    font-size: 2.25rem;
+    font-weight: 800;
+    padding: 0.5rem 1.5rem;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.95);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+    z-index: 5;
+    white-space: nowrap;
+}
+
+.sfs-mastery-flash.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+}
+
+.sfs-mastery-flash.learning {
+    color: #a52a2a;
+}
+
+.sfs-mastery-flash.known {
+    color: #1e7a34;
+}
+
+/* "View progress" popover, mid-session tally - reuses .sfs-settings-menu's
+   popover shell, with its own row layout instead of menu items. */
+.sfs-progress-menu {
+    padding: 10px;
+    min-width: 180px;
+}
+
+.sfs-progress-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 8px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.sfs-progress-row + .sfs-progress-row {
+    margin-top: 4px;
+}
+
+.sfs-progress-row.known {
+    background: #e1f3e5;
+    color: #1e7a34;
+}
+
+.sfs-progress-row.learning {
+    background: #fde3e3;
+    color: #a52a2a;
+}
+
+.sfs-progress-row.neutral {
+    background: var(--bb-ground, #f2f2f3);
+    color: var(--bb-ink-70, #666);
+}
+
 .sfs-practice-complete {
     max-width: 480px;
     margin: 40px auto;
@@ -1120,10 +1188,9 @@
     text-align: center;
 }
 
-/* Simple two-segment bar standing in for a full percentage chart - same
-   "how you're doing" information, without a new charting component. */
+/* Single-color fill, not a two-segment bar - just "how much of the deck is
+   known", without the harsher red "still learning" segment. */
 .sfs-complete-progress-track {
-    display: flex;
     height: 10px;
     border-radius: 999px;
     overflow: hidden;
@@ -1133,11 +1200,6 @@
 
 .sfs-complete-progress-known {
     background: var(--success-color, #28a745);
-    height: 100%;
-}
-
-.sfs-complete-progress-learning {
-    background: var(--danger-color, #dc3545);
     height: 100%;
 }
 
@@ -1186,6 +1248,14 @@
     flex-direction: column;
     gap: 10px;
     align-items: stretch;
+}
+
+/* .secondary-button defaults to a transparent fill app-wide - every button
+   in this screen should read as a solid, clickable control, so give the
+   secondary actions here a solid white background instead. Scoped to this
+   screen rather than changing the shared .secondary-button class itself. */
+.sfs-practice-complete-actions .secondary-button {
+    background-color: #fff;
 }
 
 /* Practice-mode toggle, next to Shuffle in the toolbar. Same .toggle-switch/
@@ -1265,7 +1335,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 16px;
+    /* Smaller than the surrounding toolbar's 16px - this pill now holds the
+       mark buttons flanking Prev/Next too (#785), five children instead of
+       three, so a tighter gap keeps it from ballooning in width. */
+    gap: 10px;
     padding: 8px 10px;
     width: fit-content;
     justify-self: center;
