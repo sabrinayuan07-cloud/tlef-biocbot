@@ -218,7 +218,7 @@ test.describe('Instructor TA Hub branch coverage', () => {
         // The visually-hidden name suffix is an absolutely-positioned span,
         // which Chromium's accessible-name computation separates from the
         // preceding text with a space - match either spacing around the colon.
-        await card.getByRole('button', { name: new RegExp(`^Remove\\s*:\\s*${taUser.displayName}$`) }).click();
+        await card.getByRole('button', { name: new RegExp(`^Remove from all courses\\s*:\\s*${taUser.displayName}$`) }).click();
         const modal = page.locator('#remove-ta-modal');
         await expect(modal).toHaveClass(/show/);
         await expect(modal.locator('.modal-body')).toContainText(
@@ -233,7 +233,7 @@ test.describe('Instructor TA Hub branch coverage', () => {
         // The visually-hidden name suffix is an absolutely-positioned span,
         // which Chromium's accessible-name computation separates from the
         // preceding text with a space - match either spacing around the colon.
-        await card.getByRole('button', { name: new RegExp(`^Remove\\s*:\\s*${taUser.displayName}$`) }).click();
+        await card.getByRole('button', { name: new RegExp(`^Remove from all courses\\s*:\\s*${taUser.displayName}$`) }).click();
         await page.locator('#confirm-remove-ta').click();
 
         expect(deleteRequested).toBe(true);
