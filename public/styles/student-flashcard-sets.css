@@ -1050,8 +1050,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: 52px;
+    height: 52px;
     flex-shrink: 0;
     border: none;
     border-radius: 50%;
@@ -1076,49 +1076,18 @@
     background: #e1f3e5;
 }
 
-/* Shows what the student previously marked *this* card, so paging through
-   in shuffled order doesn't leave them guessing which side they already
-   put it on (#785). */
-.sfs-mastery-status-row {
-    text-align: center;
-    min-height: 22px;
-}
-
-.sfs-mastery-status-badge {
-    display: inline-block;
-    padding: 2px 12px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 700;
-}
-
-/* Same darker shades as the icon buttons above - the raw --danger-color/
-   --success-color tokens measured 3.72:1 / 2.71:1 here, both short of
-   WCAG's 4.5:1 text minimum (caught by an axe scan). */
-.sfs-mastery-status-badge.learning {
-    background: #fde3e3;
-    color: #a52a2a;
-}
-
-.sfs-mastery-status-badge.known {
-    background: #e1f3e5;
-    color: #1e7a34;
-}
-
-/* Big transient "Still learning"/"Know" flash, shown for ~700ms right after
-   marking a card (#785) - immediate confirmation of the action just taken,
-   distinct from the small persistent status badge above (which answers
-   "what did I mark this card as" any time you're looking at it, not just
-   the instant you mark it). Centered over the card, pointer-events:none so
-   it never blocks a click underneath. */
+/* Small transient "Still learning"/"Know" flash, shown briefly right after
+   marking a card (#785) - immediate confirmation of the action just taken.
+   Centered over the card, pointer-events:none so it never blocks a click
+   underneath. */
 .sfs-mastery-flash {
     position: absolute;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%) scale(0.9);
-    font-size: 2.25rem;
+    font-size: 1.1rem;
     font-weight: 800;
-    padding: 0.5rem 1.5rem;
+    padding: 0.4rem 1.1rem;
     border-radius: 16px;
     background: rgba(255, 255, 255, 0.95);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
