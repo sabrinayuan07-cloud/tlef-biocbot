@@ -103,6 +103,13 @@
     "ws": "^8.23.1",
     "onnxruntime-node": {
       "tar": "^8.1.6"
+    },
+    "glob": "^14.0.9",
+    "nodemon": {
+      "minimatch": "^11.0.13"
+    },
+    "test-exclude": {
+      "minimatch": "^11.0.13"
     }
   }
 }
