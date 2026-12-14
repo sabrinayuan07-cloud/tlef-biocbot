@@ -11,11 +11,11 @@
 .btn-secondary,
 .btn-danger {
   padding: 0.75rem 1.5rem;
-  border-radius: 6px;
+  border-radius: var(--bb-radius);
   font-size: var(--bb-text-nav);
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: all 0.3s var(--bb-ease-reveal);
   border: none;
   text-decoration: none;
   display: inline-flex;
@@ -32,10 +32,14 @@
 .btn-danger { background: #dc3545; color: white; }
 .btn-danger:hover { background: #c82333; }
 
+/* Disabled buttons used to be the enabled colours at 60% opacity, which put
+   white text at about 2.5:1. A flat grey with dark text keeps the label
+   readable (6.4:1) while looking plainly unavailable. */
 .btn-primary:disabled,
 .btn-secondary:disabled,
 .btn-danger:disabled {
-  opacity: 0.6;
+  background: #e5e7eb;
+  color: #4b5563;
   cursor: not-allowed;
 }
 
@@ -50,7 +54,28 @@
 .btn-small {
   padding: 6px 12px;
   font-size: var(--bb-text-card-kicker);
-  border-radius: 4px;
+  border-radius: var(--bb-radius);
+}
+
+/* Accent-blue button modifier - the app's primary blue instead of the
+   generic .btn-secondary gray, for actions that should read as a clear,
+   deliberate blue affordance (e.g. Student Hub's enrollment Save button,
+   its Refresh button) rather than a neutral/default action. Disabled state
+   is a flat light gray (not just dimmed blue) to match the disabled-button
+   convention used elsewhere (e.g. Settings' dirty-gated Save buttons). */
+.btn-accent {
+  background: var(--primary-color);
+  color: white;
+}
+
+.btn-accent:hover:not(:disabled) {
+  background: var(--accent-color);
+}
+
+.btn-accent:disabled {
+  background: #ccc;
+  color: #888;
+  opacity: 1;
 }
 
 /* ─── Cards ────────────────────────────────────────────────────────────── */
@@ -61,7 +86,7 @@
 .feature-card {
   background: var(--bb-ground);
   padding: var(--bb-gap-loose);
-  border-radius: 8px;
+  border-radius: var(--bb-radius);
   text-align: center;
   border: 1px solid var(--bb-ink-16);
 }
@@ -72,16 +97,16 @@
   align-items: center;
   padding: 1rem;
   background: var(--bb-ground);
-  border-radius: 8px;
+  border-radius: var(--bb-radius);
   border: 2px solid var(--bb-ink-16);
-  transition: all 0.3s ease;
+  transition: all 0.3s var(--bb-ease-reveal);
   cursor: pointer;
 }
 
 .student-card {
   background: var(--bb-white);
   border: 1px solid var(--bb-ink-16);
-  border-radius: 10px;
+  border-radius: var(--bb-radius);
   padding: var(--bb-gap-loose);
   display: flex;
   flex-direction: column;
@@ -92,7 +117,7 @@
 .survey-response-card {
   padding: 16px;
   border: 1px solid var(--bb-ink-16);
-  border-radius: 8px;
+  border-radius: var(--bb-radius);
   background: var(--bb-white);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
 }
@@ -100,11 +125,145 @@
 .ta-card {
   background: var(--bb-white);
   border: 1px solid var(--bb-ink-16);
-  border-radius: 8px;
+  border-radius: var(--bb-radius);
   padding: 20px;
   transition: box-shadow 0.2s;
 }
 
 .ta-card:hover {
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* ─── Question management buttons ─────────────────────────────────────────
+   Shared by documents.html (Course Upload) and onboarding.html, which each
+   used to carry their own copy of this question-editor button set with
+   drifted colors (documents.css still had a flat purple .generate-ai-btn
+   and raw hex/px values; onboarding.css's copy was the one already
+   migrated to --bb-* tokens, so that's the version kept here). */
+.add-question-btn,
+.generate-ai-btn,
+.auto-link-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: none;
+  border-radius: var(--bb-radius);
+  cursor: pointer;
+  font-weight: 500;
+  font-size: var(--bb-text-card-body);
+  transition: all 0.2s var(--bb-ease-reveal);
+}
+
+.add-question-btn {
+  background: var(--bb-ground);
+  border: 1px dashed var(--bb-ink-16);
+  color: var(--bb-ink-70);
+  display: flex;
+  visibility: visible;
+  opacity: 1;
+  width: 100%;
+  justify-content: center;
+}
+
+.add-question-btn:hover {
+  background-color: var(--bb-ground-alt);
+  border-color: var(--bb-ink-20);
+  color: var(--bb-ink);
+}
+
+.auto-link-btn {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+}
+
+.auto-link-btn:hover {
+  background: #dbeafe;
+}
+
+.auto-link-btn.is-loading,
+.auto-link-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.generate-ai-btn {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+}
+
+.generate-ai-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #5a6fd8 0%, #6a4190 100%);
+}
+
+.generate-ai-btn:disabled {
+  background: #6c757d;
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.question-action-buttons {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.edit-question-btn,
+.delete-question-btn {
+  color: white;
+  border: none;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: var(--bb-text-card-kicker);
+  transition: background-color 0.2s var(--bb-ease-reveal);
+  /* No padding: the default button padding left a 24px icon about 12px of
+     room and it was squeezed out of sight, leaving a blank coloured dot. */
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.edit-question-btn .icon-inline,
+.delete-question-btn .icon-inline {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.edit-question-btn {
+  /* #0d6efd with a white icon is 4.5:1; this blue is 5.8:1. */
+  background: #0b5ed7;
+}
+
+.edit-question-btn:hover {
+  background: #0a53be;
+}
+
+.delete-question-btn {
+  background: #dc3545;
+}
+
+.delete-question-btn:hover {
+  background: #c82333;
+}
+
+.save-btn {
+  background: var(--primary-color, #4a6fa5);
+  color: white;
+  border: none;
+  padding: 0.75rem 1.5rem;
+  border-radius: var(--bb-radius);
+  font-size: var(--bb-text-card-body);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.3s var(--bb-ease-reveal);
+}
+
+.save-btn:hover {
+  background: var(--accent-color, #3d5a80);
 }

@@ -6,7 +6,7 @@
 /* Dashboard Sections */
 .dashboard-section {
     background: white;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     padding: var(--bb-gap-loose);
     margin-bottom: var(--bb-gap-loose);
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
@@ -22,7 +22,7 @@
 /* Add TA Form */
 .add-ta-form {
     background: var(--bb-ground);
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     padding: 20px;
     border: 1px solid var(--bb-ink-16);
 }
@@ -49,9 +49,14 @@
 .form-group select {
     padding: 12px;
     border: 1px solid var(--bb-ink-16);
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     font-size: var(--bb-text-card-kicker);
-    transition: border-color 0.2s;
+    transition: border-color 0.2s var(--bb-ease-reveal);
+}
+
+/* Shared padding above is too tight for the global select chevron (#643). */
+.form-group select {
+    padding-right: 34px;
 }
 
 .form-group input:focus,
@@ -92,7 +97,7 @@
     background: #e3f2fd;
     color: #1976d2;
     padding: 4px 8px;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     font-size: var(--bb-text-card-kicker);
     font-weight: 500;
 }
@@ -112,7 +117,7 @@
     margin: 16px 0;
     padding: 16px;
     background: var(--bb-ground);
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     border: 1px solid var(--bb-ink-16);
 }
 
@@ -143,8 +148,8 @@
     gap: 8px;
     cursor: pointer;
     padding: 8px;
-    border-radius: 4px;
-    transition: background-color 0.2s;
+    border-radius: var(--bb-radius);
+    transition: background-color 0.2s var(--bb-ease-reveal);
 }
 
 .permission-toggle:hover {
@@ -176,11 +181,11 @@
 }
 
 .role-preset-picker select {
-    padding: 4px 8px;
+    padding: 4px 30px 4px 8px;
     border: 1px solid #ced4da;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     font-size: 0.85rem;
-    background: #fff;
+    background-color: #fff;
 }
 
 /* Section Description */
@@ -188,7 +193,7 @@
     margin-bottom: 20px;
     padding: 16px;
     background: #e3f2fd;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     border-left: 4px solid #2196f3;
 }
 
@@ -197,6 +202,65 @@
     color: #1565c0;
     font-size: var(--bb-text-card-body);
     line-height: 1.4;
+}
+
+/* Visually hidden helper for screen-reader-only text (style.css has no
+   global equivalent - this page doesn't load settings.css, which does). */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.ta-search-row {
+    margin-top: 16px;
+    margin-bottom: 16px;
+}
+
+.ta-search-input-wrap {
+    position: relative;
+    max-width: 360px;
+}
+
+.ta-search-icon {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #5f666d;
+    pointer-events: none;
+}
+
+.ta-search-input {
+    width: 100%;
+    padding: 8px 32px 8px 34px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    font-size: var(--bb-text-card-body);
+}
+
+.ta-search-input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.ta-search-clear {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: 0;
+    background: transparent;
+    color: #5f666d;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 4px 6px;
 }
 
 .ta-actions {
@@ -214,7 +278,7 @@
 .course-ta-item {
     background: var(--bb-ground);
     border: 1px solid var(--bb-ink-16);
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     padding: 16px;
     display: flex;
     justify-content: space-between;
@@ -274,7 +338,7 @@
 
 .modal-content {
     background: white;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     width: 90%;
     max-width: 500px;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);

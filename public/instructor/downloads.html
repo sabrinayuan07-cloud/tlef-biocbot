@@ -14,6 +14,7 @@
     
     <link rel="stylesheet" href="../styles/style.css">
     <link rel="stylesheet" href="../styles/downloads.css">
+    <link rel="stylesheet" href="../styles/confirm-dialog.css">
 </head>
 <body class="instructor-app">
     <p class="skip-link"><a href="#main">Skip to main content</a></p>
@@ -79,6 +80,19 @@
 
             <div class="course-subtitle">
                 <p id="scope-subtitle">Student Chat Downloads</p>
+            </div>
+
+            <!-- Empty-chats filter: a session gets saved as soon as the
+                 auto-welcome bot message lands, even if the student never
+                 sends a message, so by default those chats are hidden from
+                 both the list and every download below. Switching to
+                 "Include all chats" brings them back (#519). -->
+            <div class="downloads-filter-row">
+                <label class="downloads-filter-label" for="empty-chat-filter">Chats to show</label>
+                <select id="empty-chat-filter" class="downloads-filter-select">
+                    <option value="exclude">Exclude chats where the student sent no messages (default)</option>
+                    <option value="include">Include all chats (including chats with no messages)</option>
+                </select>
             </div>
 
             <!-- Loading State -->
@@ -222,6 +236,10 @@
     </div>
     
     <script src="../common/scripts/modal-a11y.js"></script>
+    <script src="../common/scripts/confirm-dialog.js"></script>
+    <!-- The page's events: the pub/sub toolkit's browser bus (UbcPubsub, src/routes/vendor.js) where it is installed -->
+    <script src="../vendor/pubsub.js"></script>
+    <script src="../common/scripts/biocbot-events.js"></script>
     <script src="../common/scripts/auth.js"></script>
     <script src="../common/scripts/notifications.js"></script>
     <script src="../common/scripts/error-messages.js"></script>

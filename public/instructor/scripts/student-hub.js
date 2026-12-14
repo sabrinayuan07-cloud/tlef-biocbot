@@ -5,6 +5,9 @@
 
 let instructorCourses = [];
 let currentStudents = [];
+let topicDashboardTimeByUserId = {}; // userId -> cumulative ms spent on the Topic Dashboard
+let outstandingFlagCountByStudentId = {}; // studentId -> count of pending/reviewed flags (#691)
+let studentSortOrder = 'alphabetical'; // 'alphabetical' | 'needs-attention' (#691)
 let currentTAs = []; // Store TAs for the current course
 let anonymizeStudentsEnabled = false;
 let currentSurveyCourseId = null;
@@ -17,6 +20,8 @@ let currentRosterMatch = null;
 // LMS grades keyed by BiocBot user id so a student card can find its own row.
 let gradesByLocalUserId = new Map();
 const dirtyEnrollment = new Map(); // studentId -> boolean (enrolled)
+let currentStudentCourseId = null;
+let studentSearchQuery = '';
 
 document.addEventListener('DOMContentLoaded', async function() {
     await waitForAuth();
@@ -249,6 +254,47 @@ function downloadPseudonymMapping() {
 function initializeStudentHub() {
     // Course selection is now handled by the home page
     // No need for dropdown change handler
+    const sortOrderSelect = document.getElementById('student-sort-order');
+    if (sortOrderSelect) {
+        addKeyboardPickerActivation(sortOrderSelect);
+        sortOrderSelect.addEventListener('change', () => {
+            studentSortOrder = sortOrderSelect.value;
+            const courseId = document.getElementById('student-course-select')?.value;
+            if (courseId) renderStudents(courseId);
+        });
+    }
+
+    const studentSearchInput = document.getElementById('student-search-input');
+    const studentSearchClear = document.getElementById('student-search-clear');
+    const studentSearchForm = studentSearchInput ? studentSearchInput.closest('form') : null;
+    if (studentSearchForm) {
+        studentSearchForm.addEventListener('submit', (event) => event.preventDefault());
+    }
+    if (studentSearchInput) {
+        studentSearchInput.addEventListener('input', () => {
+            studentSearchQuery = studentSearchInput.value;
+            if (studentSearchClear) {
+                studentSearchClear.hidden = studentSearchQuery.length === 0;
+            }
+            if (currentStudentCourseId) {
+                renderStudents(currentStudentCourseId);
+            }
+        });
+    }
+    if (studentSearchClear) {
+        studentSearchClear.addEventListener('click', () => {
+            studentSearchQuery = '';
+            if (studentSearchInput) {
+                studentSearchInput.value = '';
+                studentSearchInput.focus();
+            }
+            studentSearchClear.hidden = true;
+            if (currentStudentCourseId) {
+                renderStudents(currentStudentCourseId);
+            }
+        });
+    }
+
     const surveyStatusFilter = document.getElementById('survey-status-filter');
     if (surveyStatusFilter) {
         addKeyboardPickerActivation(surveyStatusFilter);
@@ -270,8 +316,28 @@ function initializeStudentHub() {
 
     const downloadSurveyButton = document.getElementById('download-survey-responses');
     if (downloadSurveyButton) {
-        downloadSurveyButton.addEventListener('click', downloadChatSurveyResponses);
+        downloadSurveyButton.addEventListener('click', toggleSurveyDownloadMenu);
     }
+    document.getElementById('download-survey-responses-csv')?.addEventListener('click', () => {
+        closeSurveyDownloadMenu();
+        downloadChatSurveyResponses();
+    });
+    const downloadSurveyAnonymizedButton = document.getElementById('download-survey-responses-anonymized-csv');
+    if (downloadSurveyAnonymizedButton) {
+        if (typeof isSystemAdmin === 'function' && isSystemAdmin()) {
+            downloadSurveyAnonymizedButton.hidden = false;
+        }
+        downloadSurveyAnonymizedButton.addEventListener('click', () => {
+            closeSurveyDownloadMenu();
+            downloadChatSurveyResponsesAnonymized();
+        });
+    }
+    document.addEventListener('click', (event) => {
+        const menu = document.getElementById('download-menu-survey-responses');
+        if (menu && menu.classList.contains('open') && !menu.parentElement.contains(event.target)) {
+            closeSurveyDownloadMenu();
+        }
+    });
 
     const providerSelect = document.getElementById('lms-grade-provider');
     if (providerSelect) {
@@ -384,6 +450,7 @@ async function loadInstructorCourses() {
 
 async function loadStudents(courseId) {
     try {
+        currentStudentCourseId = courseId;
         await loadAnonymizeStudentsSetting(courseId);
 
         // 1. Fetch Students
@@ -422,20 +489,42 @@ async function loadStudents(courseId) {
             // Continue with just students if TA load fails
         }
 
-        // 3. Merge lists
-        // Mark TAs with isTA property
+        // 3. Student Hub shows students only - TAs have their own TA Hub page.
+        // Still track currentTAs (used elsewhere to detect existing/invited
+        // TAs) and filter them out of the roster so a TA assigned to this
+        // course doesn't also show up as a duplicate "student" card.
         currentTAs = courseTAs.map(ta => ({ ...ta, isTA: true }));
-        
-        // Filter out students who are also TAs (to avoid duplicates if backend returns them in both)
-        // or if we want to show them as TAs.
         const taIds = new Set(currentTAs.map(ta => ta.userId));
-        const uniqueStudents = students.filter(s => !taIds.has(s.userId));
-        
-        // Combine: TAs first or mixed? User said "keep the student box from the TA in there".
-        // Let's put TAs at the top for visibility, or sort alphabetically.
-        // Let's just combine them.
-        currentStudents = [...currentTAs, ...uniqueStudents];
-        
+        currentStudents = students.filter(s => !taIds.has(s.userId));
+
+        // 4. Fetch cumulative Topic Dashboard time per student (#706)
+        try {
+            const timeResponse = await authenticatedFetch(`/api/topic-dashboard-time/${courseId}`);
+            const timeResult = timeResponse.ok ? await timeResponse.json() : null;
+            topicDashboardTimeByUserId = timeResult?.data || {};
+        } catch (timeErr) {
+            console.error('Error loading topic dashboard time:', timeErr);
+            topicDashboardTimeByUserId = {};
+        }
+
+        // 5. Fetch outstanding (pending/reviewed) flag counts per student, for the
+        // "needs attention" sort (#691)
+        try {
+            const flagsResponse = await authenticatedFetch(`/api/flags/course/${courseId}`);
+            const flagsResult = flagsResponse.ok ? await flagsResponse.json() : null;
+            const flags = flagsResult?.data?.flags || [];
+            outstandingFlagCountByStudentId = {};
+            flags.forEach(flag => {
+                if (flag.flagStatus !== 'pending' && flag.flagStatus !== 'reviewed') return;
+                if (!flag.studentId) return;
+                outstandingFlagCountByStudentId[flag.studentId] = (outstandingFlagCountByStudentId[flag.studentId] || 0) + 1;
+            });
+        } catch (flagsErr) {
+            console.error('Error loading flag counts:', flagsErr);
+            outstandingFlagCountByStudentId = {};
+        }
+
+
         renderStudents(courseId);
         await loadLmsGrades(courseId);
         await loadChatSurveyResponses(courseId);
@@ -645,7 +734,8 @@ async function dropUnmatchedLmsStudents() {
     const button = document.getElementById('drop-unmatched-lms-students');
     if (!match?.syncToken || !currentGradeCourseId || !button) return;
     const count = match.dropCandidates?.length || 0;
-    if (!confirm(`Disable course access for ${count} student${count === 1 ? '' : 's'} who left the Canvas course? Their accounts and history will be kept.`)) return;
+    // Design-system confirm dialog (#759) instead of the native browser one.
+    if (!(await confirmDialog(`Disable course access for ${count} student${count === 1 ? '' : 's'} who left the Canvas course? Their accounts and history will be kept.`, { title: 'Disable course access?', confirmLabel: 'Disable access', danger: true }))) return;
 
     button.disabled = true;
     button.textContent = 'Disabling access…';
@@ -1006,6 +1096,8 @@ async function loadChatSurveyResponses(courseId) {
     const statusEl = document.getElementById('survey-responses-status');
     const container = document.getElementById('survey-responses-container');
     const downloadButton = document.getElementById('download-survey-responses');
+    const statusFilterSelect = document.getElementById('survey-status-filter');
+    const refreshButton = document.getElementById('refresh-survey-responses');
 
     if (statusEl) {
         statusEl.textContent = 'Loading survey responses...';
@@ -1018,6 +1110,11 @@ async function loadChatSurveyResponses(courseId) {
     if (downloadButton) {
         downloadButton.disabled = true;
     }
+    // Disabled while a load is in flight (#570) so changing the filter or
+    // hitting Refresh mid-request can't kick off a second, overlapping fetch
+    // whose response could race the first and show stale data.
+    if (statusFilterSelect) statusFilterSelect.disabled = true;
+    if (refreshButton) refreshButton.disabled = true;
 
     try {
         const statusFilter = document.getElementById('survey-status-filter')?.value || 'all';
@@ -1052,6 +1149,8 @@ async function loadChatSurveyResponses(courseId) {
         if (downloadButton) {
             downloadButton.disabled = !currentSurveyCourseId;
         }
+        if (statusFilterSelect) statusFilterSelect.disabled = false;
+        if (refreshButton) refreshButton.disabled = false;
     }
 }
 
@@ -1189,6 +1288,112 @@ async function downloadChatSurveyResponses() {
     }
 }
 
+function toggleSurveyDownloadMenu(event) {
+    event.stopPropagation();
+    const menu = document.getElementById('download-menu-survey-responses');
+    if (!menu) return;
+    const isOpen = menu.classList.toggle('open');
+    document.getElementById('download-survey-responses')?.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+}
+
+function closeSurveyDownloadMenu() {
+    const menu = document.getElementById('download-menu-survey-responses');
+    if (!menu) return;
+    menu.classList.remove('open');
+    document.getElementById('download-survey-responses')?.setAttribute('aria-expanded', 'false');
+}
+
+async function downloadChatSurveyResponsesAnonymized() {
+    if (!currentSurveyCourseId) {
+        showNotification('No course selected for survey export.', 'warning');
+        return;
+    }
+
+    // Anonymized exports must reuse the exact codes shown in "Manage
+    // anonymization IDs" - check completeness first instead of letting the
+    // server mint something new the admin screen wouldn't know about.
+    try {
+        const statusResponse = await authenticatedFetch(`/api/student-pseudonyms/course/${encodeURIComponent(currentSurveyCourseId)}`);
+        const statusResult = await statusResponse.json();
+        if (!statusResponse.ok || !statusResult.success) throw new Error(statusResult.message || `HTTP ${statusResponse.status}`);
+
+        if (!statusResult.data.complete) {
+            const count = statusResult.data.missingStudentIds.length;
+            // Design-system confirm dialog (#759) instead of the native browser one.
+            const openManager = await confirmDialog(
+                `Anonymized download blocked: ${count} student${count === 1 ? '' : 's'} still need a four-character ID. ` +
+                'Generate the missing IDs below before downloading. Open the anonymization ID manager now?',
+                { title: 'Anonymized download blocked', confirmLabel: 'Open ID manager' }
+            );
+            if (openManager) {
+                const scopeTypeSelect = document.getElementById('pseudonym-scope-type');
+                if (scopeTypeSelect) scopeTypeSelect.value = 'course';
+                populatePseudonymScopeOptions();
+                const scopeIdSelect = document.getElementById('pseudonym-scope-id');
+                if (scopeIdSelect) scopeIdSelect.value = currentSurveyCourseId;
+                loadPseudonymStatus();
+                openPseudonymManager();
+            }
+            return;
+        }
+    } catch (error) {
+        console.error('Could not verify anonymization IDs:', error);
+        showNotification(`Could not verify anonymization IDs: ${error.message}`, 'error');
+        return;
+    }
+
+    const downloadButton = document.getElementById('download-survey-responses-anonymized-csv');
+    const previousText = downloadButton ? downloadButton.textContent : '';
+    if (downloadButton) {
+        downloadButton.disabled = true;
+        downloadButton.textContent = 'Downloading...';
+    }
+
+    try {
+        const statusFilter = document.getElementById('survey-status-filter')?.value || 'all';
+        const params = new URLSearchParams({ limit: '1000' });
+        if (statusFilter !== 'all') {
+            params.set('status', statusFilter);
+        }
+
+        const response = await authenticatedFetch(`/api/chat/survey/course/${encodeURIComponent(currentSurveyCourseId)}/export/anonymized?${params.toString()}`);
+        if (!response.ok) {
+            const result = await response.json().catch(() => null);
+            throw new Error(result?.message || `HTTP ${response.status}`);
+        }
+
+        const csv = await response.blob();
+        const url = URL.createObjectURL(csv);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `chat-survey-responses-anonymized-${currentSurveyCourseId}-${new Date().toISOString().split('T')[0]}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        // The server leaves out any response whose student has no
+        // anonymization ID instead of exporting their real one.
+        const omittedCount = Number.parseInt(response.headers.get('X-Omitted-Survey-Responses'), 10) || 0;
+        if (omittedCount > 0) {
+            showNotification(
+                `Anonymized survey responses downloaded. ${omittedCount} response${omittedCount === 1 ? ' was' : 's were'} left out because the student has no anonymization ID.`,
+                'warning'
+            );
+        } else {
+            showNotification('Anonymized survey responses downloaded.', 'success');
+        }
+    } catch (err) {
+        console.error('Error downloading anonymized chat survey responses:', err);
+        showNotification(`Failed to download anonymized survey responses: ${err.message}`, 'error');
+    } finally {
+        if (downloadButton) {
+            downloadButton.disabled = false;
+            downloadButton.textContent = previousText || 'Download anonymized CSV';
+        }
+    }
+}
+
 async function loadAnonymizeStudentsSetting(courseId) {
     anonymizeStudentsEnabled = false;
 
@@ -1205,6 +1410,31 @@ async function loadAnonymizeStudentsSetting(courseId) {
     }
 }
 
+function hasActiveStruggle(student) {
+    return !!student.struggleState?.topics?.some(t => t.isActive);
+}
+
+function needsAttention(student) {
+    return hasActiveStruggle(student) || (outstandingFlagCountByStudentId[student.userId] || 0) > 0;
+}
+
+// Keeps the TA block first (unchanged), and within the student portion, when
+// "needs attention" is selected, surfaces students with an active struggle
+// topic and/or an outstanding flag ahead of everyone else.
+function sortedStudentsForRender() {
+    if (studentSortOrder !== 'needs-attention') return currentStudents;
+
+    const tas = currentStudents.filter(s => s.isTA);
+    const students = currentStudents.filter(s => !s.isTA);
+    const score = s => (hasActiveStruggle(s) ? 2 : 0) + ((outstandingFlagCountByStudentId[s.userId] || 0) > 0 ? 1 : 0);
+    const nameOf = s => (s.displayName || s.username || s.userId || '').toLowerCase();
+    // Explicit alphabetical tiebreaker so that when nobody (or everybody)
+    // needs attention, the list still reads A-Z instead of relying on
+    // whatever order the API happened to return.
+    const sortedStudents = [...students].sort((a, b) => score(b) - score(a) || nameOf(a).localeCompare(nameOf(b)));
+    return [...tas, ...sortedStudents];
+}
+
 function renderStudents(courseId) {
     const container = document.getElementById('students-container');
     if (!container) return;
@@ -1214,10 +1444,20 @@ function renderStudents(courseId) {
         return;
     }
 
-    container.innerHTML = currentStudents.map(s => {
+    const query = studentSearchQuery.trim().toLowerCase();
+    const sorted = sortedStudentsForRender();
+    const studentsToRender = query
+        ? sorted.filter(s => (s.displayName || s.username || s.userId || '').toLowerCase().includes(query))
+        : sorted;
+
+    if (studentsToRender.length === 0) {
+        container.innerHTML = '<p>No students match your search.</p>';
+        return;
+    }
+
+    container.innerHTML = studentsToRender.map(s => {
         const enrolled = dirtyEnrollment.has(s.userId) ? dirtyEnrollment.get(s.userId) : !!s.enrolled;
-        const isTA = !!s.isTA;
-        const hasPendingTAInvite = !isTA && s.role === 'ta' && Array.isArray(s.invitedCourses) && s.invitedCourses.includes(courseId);
+        const hasPendingTAInvite = s.role === 'ta' && Array.isArray(s.invitedCourses) && s.invitedCourses.includes(courseId);
         const taInviteButtonLabel = s.role === 'ta' ? 'Invite to TA Course' : 'Promote to TA';
         const struggleTopicsSection = anonymizeStudentsEnabled ? '' : `
                     <div class="struggle-topics-section" style="margin-top: 15px; border-top: 1px solid #eee; padding-top: 10px;">
@@ -1237,18 +1477,19 @@ function renderStudents(courseId) {
         `;
         
         return `
-            <div class="student-card ${isTA ? 'ta-card' : ''}" style="${isTA ? 'border-left: 4px solid #17a2b8;' : ''}">
+            <div class="student-card">
                 <div class="student-header">
                     <div style="display: flex; align-items: center; gap: 10px;">
                         <h3 class="student-name">${escapeHTML(s.displayName || s.username || s.userId)}</h3>
-                        ${isTA ? '<span class="badge badge-info" style="background: #117a8b; color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.8em;">TA</span>' : ''}
+                        ${needsAttention(s) ? '<span class="badge badge-warning" style="background: #dc3545; color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.8em;">Needs attention</span>' : ''}
                     </div>
                 </div>
                 <div class="student-info">
                     <p><strong>Username:</strong> ${escapeHTML(s.username || '—')}</p>
                     <p><strong>Email:</strong> ${escapeHTML(s.email || '—')}</p>
                     <p><strong>Last Login:</strong> ${s.lastLogin ? new Date(s.lastLogin).toLocaleString() : '—'}</p>
-                    ${isTA ? '' : renderStudentGrades(s.userId)}
+                    <p><strong>Topic Dashboard time:</strong> ${formatDashboardDuration(topicDashboardTimeByUserId[s.userId])}</p>
+                    ${renderStudentGrades(s.userId)}
                     ${struggleTopicsSection}
                 </div>
                 <div class="student-actions">
@@ -1260,14 +1501,10 @@ function renderStudents(courseId) {
                         </span>
                         <span>Enrolled</span>
                     </label>
-                    <button class="btn-small btn-secondary" id="save-${s.userId}" disabled
+                    <button class="btn-small btn-secondary btn-accent" id="save-${s.userId}" ${isEnrollmentDirty(s.userId) ? '' : 'disabled'}
                             onclick="saveEnrollment('${courseId}','${s.userId}')">Save</button>
-                    
-                    ${isTA ? `
-                        <button class="btn-small btn-danger" onclick="demoteFromTA('${s.userId}', '${escapeHTML(s.displayName || s.username)}', '${courseId}')">
-                            Demote from TA
-                        </button>
-                    ` : hasPendingTAInvite ? `
+
+                    ${hasPendingTAInvite ? `
                          <button class="btn-small btn-secondary" disabled style="opacity: 0.7; cursor: default;">
                             Pending TA joining course
                         </button>
@@ -1300,7 +1537,8 @@ window.promoteToTA = async function(studentId, studentName, courseId) {
         ? `Invite ${studentName} to join this course as a Teaching Assistant?`
         : `Are you sure you want to promote ${studentName} to a Teaching Assistant? This will give them TA permissions.`;
 
-    if (!confirm(confirmMessage)) {
+    // Design-system confirm dialog (#759) instead of the native browser one.
+    if (!(await confirmDialog(confirmMessage, { title: 'Promote to Teaching Assistant?', confirmLabel: 'Promote' }))) {
         return;
     }
 
@@ -1347,7 +1585,8 @@ window.demoteFromTA = async function(studentId, studentName, courseId) {
         return;
     }
 
-    if (!confirm(`Remove ${studentName} as a Teaching Assistant from this course? They will stay a TA in any other courses.`)) {
+    // Design-system confirm dialog (#759) instead of the native browser one.
+    if (!(await confirmDialog(`Remove ${studentName} as a Teaching Assistant from this course? They will stay a TA in any other courses.`, { title: 'Remove this Teaching Assistant?', confirmLabel: 'Remove', danger: true }))) {
         return;
     }
 
@@ -1371,10 +1610,24 @@ window.demoteFromTA = async function(studentId, studentName, courseId) {
     }
 };
 
+/**
+ * Whether studentId's pending toggle actually differs from its last-persisted
+ * enrolled state - toggling off and back on (or vice versa) lands back on the
+ * original state, so there's nothing to save. Shared by toggleEnrollment
+ * (same-render DOM update) and renderStudents (a later re-render, e.g. from
+ * typing in the search box, must reach the same disabled/enabled verdict).
+ */
+function isEnrollmentDirty(studentId) {
+    if (!dirtyEnrollment.has(studentId)) return false;
+    const original = currentStudents.find(s => s.userId === studentId);
+    return !!dirtyEnrollment.get(studentId) !== !!(original && original.enrolled);
+}
+
 window.toggleEnrollment = function(courseId, studentId, value) {
     dirtyEnrollment.set(studentId, !!value);
     const btn = document.getElementById(`save-${studentId}`);
-    if (btn) btn.disabled = false;
+    if (!btn) return;
+    btn.disabled = !isEnrollmentDirty(studentId);
 };
 
 window.saveEnrollment = async function(courseId, studentId) {
@@ -1386,7 +1639,13 @@ window.saveEnrollment = async function(courseId, studentId) {
             body: JSON.stringify({ enrolled: value })
         });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        showNotification(`Enrollment ${value ? 'enabled' : 'disabled'} for ${studentId}`, 'success');
+        // Update the cached original so a later toggle's dirty-check compares
+        // against the value that's now actually persisted, not the pre-save one.
+        const original = currentStudents.find(s => s.userId === studentId);
+        const studentLabel = (original && (original.displayName || original.username)) || studentId;
+        showNotification(`Enrollment ${value ? 'enabled' : 'disabled'} for ${studentLabel}`, 'success');
+        if (original) original.enrolled = value;
+        dirtyEnrollment.delete(studentId);
         const btn = document.getElementById(`save-${studentId}`);
         if (btn) btn.disabled = true;
     } catch (err) {
@@ -1394,6 +1653,18 @@ window.saveEnrollment = async function(courseId, studentId) {
         showNotification('Failed to save enrollment. Please try again.', 'error');
     }
 };
+
+function formatDashboardDuration(ms) {
+    const totalMs = Number(ms);
+    if (!Number.isFinite(totalMs) || totalMs <= 0) return '—';
+    const totalSeconds = Math.round(totalMs / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    if (hours > 0) return `${hours}h ${minutes}m`;
+    if (minutes > 0) return `${minutes}m ${seconds}s`;
+    return `${seconds}s`;
+}
 
 function escapeHTML(str) {
     if (str === null || str === undefined) return '';

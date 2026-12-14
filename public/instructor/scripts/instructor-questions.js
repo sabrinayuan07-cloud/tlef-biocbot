@@ -351,7 +351,7 @@ function setupThresholdInputListeners() {
     thresholdInputs.forEach(input => {
         // Add change event listener
         input.addEventListener('change', function(event) {
-            const threshold = parseInt(this.value);
+            let threshold = parseInt(this.value);
 
             // Update the display first
             handleThresholdInputChange(event);
@@ -366,7 +366,17 @@ function setupThresholdInputListeners() {
                 console.warn('Cannot save pass threshold: unit name is missing');
                 return;
             }
-            
+
+            // There's no separate "Save Assessment" step to catch this at,
+            // so a threshold above the current question count is clamped
+            // here instead of silently persisted.
+            const questions = assessmentQuestions[lectureName] || [];
+            if (threshold > questions.length) {
+                threshold = questions.length;
+                this.value = String(threshold);
+                showNotification(`Pass threshold cannot exceed the total number of questions (${questions.length}).`, 'error');
+            }
+
             // Save the threshold to MongoDB
             savePassThreshold(lectureName, threshold);
         });
@@ -930,27 +940,53 @@ function updateQuestionsDisplay(week) {
     }
     
     const questions = assessmentQuestions[week] || [];
-    
+
+    // The list is rebuilt from scratch below, which destroys the focused button
+    // (for example the Delete that was just pressed). Remember its position.
+    const focused = document.activeElement;
+    const focusedItem = focused && questionsContainer.contains(focused) ? focused.closest('.question-item') : null;
+    const focusBefore = focusedItem ? {
+        index: Array.from(questionsContainer.querySelectorAll('.question-item')).indexOf(focusedItem),
+        className: focused.classList[0] || ''
+    } : null;
+    const restoreFocus = () => {
+        if (!focusBefore) return;
+        const items = questionsContainer.querySelectorAll('.question-item');
+        const item = items[Math.min(focusBefore.index, items.length - 1)];
+        const target = (item && focusBefore.className && item.querySelector(`.${focusBefore.className}`))
+            || questionsContainer.parentElement?.querySelector('.add-question-btn');
+        target?.focus({ preventScroll: true });
+    };
+
     if (questions.length === 0) {
+        questionsContainer.removeAttribute('role');
         questionsContainer.innerHTML = `
             <div class="no-questions-message">
                 <p>No assessment questions created yet. Click "Add Question" to get started.</p>
             </div>
         `;
+        restoreFocus();
         return;
     }
-    
+
+    // The questions are a list, and every question repeats the same two icon
+    // buttons, so each button's (visually hidden) name says which question and
+    // which unit it belongs to.
+    questionsContainer.removeAttribute('role');
+    const unitReference = typeof getUnitReference === 'function' ? getUnitReference(week) : week;
+
     let html = '';
     questions.forEach((question, index) => {
         const questionType = question.questionType || question.type;
+        const questionKey = question.questionId || question.id;
         html += `
-            <div class="question-item" data-question-id="${question.questionId || question.id}">
+            <li class="question-item" data-question-id="${questionKey}">
                 <div class="question-header">
                     <span class="question-type-badge ${questionType}">${getQuestionTypeLabel(questionType)}</span>
                     <span class="question-number">Question ${index + 1}</span>
                     <div class="question-action-buttons">
-                        <button class="edit-question-btn" onclick="openQuestionLearningObjectiveModal('${week}', '${question.questionId || question.id}')" title="Edit learning objective">${Icons.pencil}</button>
-                        <button class="delete-question-btn" onclick="deleteQuestion('${week}', '${question.questionId || question.id}')" title="Delete question">×</button>
+                        <button type="button" class="edit-question-btn" onclick="openQuestionLearningObjectiveModal('${week}', '${questionKey}')" title="Edit learning objective">${Icons.pencil}${unitContext(unitReference, `Edit Learning Objective${CourseUploadNames.getQuestionLead(index + 1)}`)}</button>
+                        <button type="button" class="delete-question-btn" onclick="deleteQuestion('${week}', '${questionKey}')" title="Delete question"><span aria-hidden="true">×</span>${unitContext(unitReference, `Delete${CourseUploadNames.getQuestionLead(index + 1)}`)}</button>
                     </div>
                 </div>
                 <div class="question-content">
@@ -958,11 +994,12 @@ function updateQuestionsDisplay(week) {
                     <p class="question-text">${question.question}</p>
                     ${getQuestionAnswerDisplay(question)}
                 </div>
-            </div>
+            </li>
         `;
     });
     
-    questionsContainer.innerHTML = html;
+    questionsContainer.innerHTML = `<ul class="question-items">${html}</ul>`;
+    restoreFocus();
     
     // Update pass threshold max value
     const weekId = week.toLowerCase().replace(/\s+/g, '-');
@@ -1184,7 +1221,8 @@ async function autoLinkQuestionsToLearningObjectives(week, buttonElement = null)
  * @param {string} questionId - Question ID
  */
 async function deleteQuestion(week, questionId) {
-    if (confirm('Are you sure you want to delete this question?')) {
+    // Design-system confirm dialog (#759) instead of the native browser one.
+    if (await confirmDialog('Are you sure you want to delete this question?', { title: 'Delete this question?', confirmLabel: 'Delete', danger: true })) {
         try {
             await deleteAssessmentQuestion(questionId, week);
             checkAIGenerationAvailability(week);
@@ -1192,43 +1230,6 @@ async function deleteQuestion(week, questionId) {
             console.error('Error deleting question:', error);
         }
     }
-}
-
-/**
- * Save assessment settings for a week
- * @param {string} week - Week identifier
- */
-function saveAssessment(week) {
-    const weekLower = week.toLowerCase().replace(/\s+/g, '-');
-    const thresholdInput = document.getElementById(`pass-threshold-${weekLower}`);
-    
-    if (!thresholdInput) {
-        console.error(`Threshold input not found for week: ${week}, ID: pass-threshold-${weekLower}`);
-        alert('Error: Could not find threshold input for this assessment.');
-        return;
-    }
-    
-    const threshold = parseInt(thresholdInput.value);
-    const questions = assessmentQuestions[week] || [];
-    
-    if (questions.length === 0) {
-        alert('Please add at least one question before saving the assessment.');
-        return;
-    }
-    
-    if (threshold > questions.length) {
-        alert(`Pass threshold cannot be greater than the total number of questions (${questions.length}).`);
-        return;
-    }
-    
-    // Save the pass threshold to the backend
-    savePassThreshold(week, threshold).then(() => {
-        // Show success message
-        alert(`Assessment saved for ${week}!\nTotal Questions: ${questions.length}\nPass Threshold: ${threshold}`);
-    }).catch((error) => {
-        console.error('Error saving assessment:', error);
-        alert(`Error saving assessment: ${error.message}`);
-    });
 }
 
 // Initialize assessment system - this will be called from the main DOMContentLoaded listener

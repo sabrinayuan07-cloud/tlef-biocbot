@@ -7,6 +7,10 @@ const { createId } = require('../services/id');
 
 const { MongoClient } = require('mongodb');
 const VALID_FLAG_STATUSES = new Set(['pending', 'reviewed', 'resolved', 'dismissed']);
+// The reasons the chat pages' flag menus offer (student chat, both Super
+// Course chats). A flag must give one of them.
+const FLAG_REASONS = Object.freeze(['incorrect', 'inappropriate', 'unclear', 'confusing', 'typo', 'offensive', 'irrelevant']);
+const MAX_FLAG_DESCRIPTION_LENGTH = 2000;
 
 /**
  * Flagged Question Schema Structure:
@@ -21,6 +25,10 @@ const VALID_FLAG_STATUSES = new Set(['pending', 'reviewed', 'resolved', 'dismiss
  *   studentName: String,         // Name of the student (for display)
  *   flagReason: String,          // Reason for flagging (e.g., "unclear", "incorrect", "inappropriate")
  *   flagDescription: String,     // Detailed description of the issue
+ *   originalFlagReason: String,  // flagReason as the student originally submitted it, set once on the first edit (#756)
+ *   originalFlagDescription: String, // flagDescription as the student originally submitted it, set once on the first edit (#756)
+ *   editedBy: String,            // Display name of the instructor/TA who last edited flagReason/flagDescription (#756)
+ *   editedAt: Date,              // When flagReason/flagDescription was last edited (#756)
  *   botMode: String,             // Bot mode when flag was submitted ("protege" or "tutor")
  *   reporterId: String,          // ID of the user who submitted the flag
  *   reporterName: String,        // Display name of the user who submitted the flag
@@ -72,6 +80,10 @@ async function createFlaggedQuestion(db, flagData) {
     
     const flag = {
         ...flagData,
+        // Both are optional, and the encryption wrapper refuses an undefined
+        // value in a field it protects.
+        questionContent: flagData.questionContent ?? null,
+        flagDescription: flagData.flagDescription ?? null,
         flagId,
         flagStatus: 'pending',
         createdAt: now,
@@ -181,7 +193,7 @@ async function updateInstructorResponse(db, flagId, responseData) {
     const updateData = {
         instructorResponse: responseData.response,
         instructorId: responseData.instructorId,
-        instructorName: responseData.instructorName,
+        instructorName: responseData.instructorName ?? null,
         flagStatus: finalStatus,
         updatedAt: now
     };
@@ -244,6 +256,68 @@ async function updateFlagStatus(db, flagId, newStatus, instructorId) {
 }
 
 /**
+ * Edit a flag's own reason/description (#756): lets an instructor correct a
+ * flag that was submitted incorrectly (e.g. wrong category), as opposed to
+ * updateInstructorResponse which records the instructor's reply to it.
+ *
+ * The student's original wording is kept in originalFlagReason/
+ * originalFlagDescription, captured once on the first edit only - a second
+ * edit must not overwrite the original with an already-edited value. Both
+ * the instructor and student pages use these to show the flag was edited.
+ * @param {Object} db - MongoDB database instance
+ * @param {string} flagId - Flag identifier
+ * @param {{flagReason?: string, flagDescription?: string}} edits - Fields to change
+ * @param {string} editedBy - Display name of the instructor/TA making the edit
+ * @returns {Promise<Object>} Update result
+ */
+async function updateFlagDetails(db, flagId, edits, editedBy) {
+    const collection = getFlaggedQuestionsCollection(db);
+
+    if (edits.flagReason !== undefined && !isValidFlagReason(edits.flagReason)) {
+        return { success: false, error: 'Invalid flag reason' };
+    }
+    if (edits.flagDescription !== undefined && !isValidFlagDescription(edits.flagDescription)) {
+        return {
+            success: false,
+            error: `flagDescription must be a non-empty string of at most ${MAX_FLAG_DESCRIPTION_LENGTH} characters`
+        };
+    }
+
+    const flag = await collection.findOne({ flagId });
+    if (!flag) {
+        return { success: false, error: 'Flag not found' };
+    }
+
+    const now = new Date();
+    const updateData = { updatedAt: now, editedAt: now, editedBy: editedBy ?? null };
+
+    if (edits.flagReason !== undefined) {
+        updateData.flagReason = edits.flagReason;
+    }
+    if (edits.flagDescription !== undefined) {
+        updateData.flagDescription = edits.flagDescription.trim();
+    }
+    if (flag.originalFlagReason === undefined) {
+        updateData.originalFlagReason = flag.flagReason;
+    }
+    if (flag.originalFlagDescription === undefined) {
+        updateData.originalFlagDescription = flag.flagDescription;
+    }
+
+    const result = await collection.updateOne(
+        { flagId },
+        { $set: updateData }
+    );
+
+    if (result.matchedCount === 0) {
+        return { success: false, error: 'Flag not found' };
+    }
+
+    console.log(`Flag details updated for flag: ${flagId}`);
+    return { success: true, modifiedCount: result.modifiedCount };
+}
+
+/**
  * Get flag statistics for a course
  * @param {Object} db - MongoDB database instance
  * @param {string} courseId - Course identifier
@@ -294,6 +368,16 @@ function isValidFlagStatus(status) {
     return VALID_FLAG_STATUSES.has(status);
 }
 
+function isValidFlagReason(reason) {
+    return FLAG_REASONS.includes(reason);
+}
+
+function isValidFlagDescription(description) {
+    return typeof description === 'string'
+        && description.trim().length > 0
+        && description.trim().length <= MAX_FLAG_DESCRIPTION_LENGTH;
+}
+
 /**
  * Delete a flagged question (for cleanup purposes)
  * @param {Object} db - MongoDB database instance
@@ -321,7 +405,12 @@ module.exports = {
     getFlaggedQuestionsForStudent,
     updateInstructorResponse,
     updateFlagStatus,
+    updateFlagDetails,
     getFlagStatistics,
     deleteFlaggedQuestion,
-    isValidFlagStatus
+    isValidFlagStatus,
+    FLAG_REASONS,
+    isValidFlagReason,
+    isValidFlagDescription,
+    MAX_FLAG_DESCRIPTION_LENGTH
 };

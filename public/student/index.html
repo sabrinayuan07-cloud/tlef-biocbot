@@ -22,6 +22,8 @@
 </head>
 <body>
     <p class="skip-link"><a href="#main">Skip to main content</a></p>
+    <!-- Says what the student just earned, where their course has gamification on (scripts/student-gamification.js) -->
+    <ubc-award-toast api="/api/gamification"></ubc-award-toast>
     <div class="app-container">
         <!-- Sidebar Navigation -->
         <header class="sidebar">
@@ -135,8 +137,12 @@
 
     <script src="../common/scripts/icons.js"></script>
     <script src="../common/scripts/modal-a11y.js"></script>
+    <!-- The page's events: the pub/sub toolkit's browser bus (UbcPubsub, src/routes/vendor.js) where it is installed -->
+    <script src="../vendor/pubsub.js"></script>
+    <script src="../common/scripts/biocbot-events.js"></script>
     <script src="../common/scripts/auth.js"></script>
     <script src="../common/scripts/error-messages.js"></script>
+    <script src="../common/scripts/notifications.js"></script>
     <script src="./scripts/student-guided-tour.js"></script>
     <script src="../common/scripts/agreement-modal.js"></script>
     <script src="./scripts/flag-notifications.js"></script>
@@ -146,13 +152,19 @@
     <!-- Student modules: state must load first, boot (student.js) last -->
     <script src="./scripts/student-state.js"></script>
     <script src="./scripts/student-chat-core.js"></script>
+    <!-- The agents framework's chat client, which sets UbcAgentsChat (src/routes/vendor.js) -->
+    <script src="../vendor/agents-chat.js"></script>
+    <script src="./scripts/student-chat-request.js"></script>
     <script src="./scripts/student-practice.js"></script>
     <script src="./scripts/student-session.js"></script>
     <script src="./scripts/student-chat-survey.js"></script>
     <script src="./scripts/student-restore.js"></script>
     <script src="./scripts/student-course.js"></script>
+    <script src="./scripts/student-events.js"></script>
     <script src="./scripts/student-calibration.js"></script>
     <script src="./scripts/student.js"></script>
+    <script src="../vendor/gamification-ui.js"></script>
+    <script src="./scripts/student-gamification.js"></script>
     <script>
         // Initialize flag notifications after DOM is ready
         document.addEventListener('DOMContentLoaded', async () => {

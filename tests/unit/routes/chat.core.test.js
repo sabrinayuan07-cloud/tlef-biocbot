@@ -12,6 +12,7 @@ jest.mock('../../../src/models/Course', () => ({
     getAssessmentQuestions: jest.fn(),
     normalizeTopicList: jest.fn(value => Array.isArray(value) ? value : []),
     resolveRagSettings: jest.fn(() => ({ student: { topK: 5 } })),
+    MAX_RAG_TOP_K: 20,
 }));
 jest.mock('../../../src/models/Document', () => ({ getDocumentById: jest.fn() }));
 jest.mock('../../../src/models/MessageFeedback', () => ({
@@ -43,6 +44,7 @@ const MessageFeedback = require('../../../src/models/MessageFeedback');
 const Survey = require('../../../src/models/ChatSurveyResponse');
 const { resolveCourseAi } = require('../../../src/routes/llmKeyMiddleware');
 const router = require('../../../src/routes/chat');
+const activityEvents = require('../../../src/services/activityEvents');
 
 const student = { userId: 's1', role: 'student', displayName: 'Student One' };
 const instructor = { userId: 'i1', role: 'instructor' };
@@ -204,6 +206,20 @@ describe('summary, service utilities, and saved chats', () => {
         expect(res.status).toBe(200);
         expect(await db.collection('chat_sessions').findOne({ sessionId: 'v1' })).toMatchObject({ courseId: 'C1', studentId: 's1', isDeleted: false });
     });
+
+    test('save stores the signed-in account\'s name, whatever name the page sends', async () => {
+        const db = memoryDb({});
+        const payload = { sessionId: 'v2', courseId: 'C1', studentId: 's1' };
+        await request(app({ db, user: student })).post('/save')
+            .send({ ...payload, studentName: '<img src=x onerror=alert(1)>' }).expect(200);
+        expect((await db.collection('chat_sessions').findOne({ sessionId: 'v2' })).studentName).toBe('Student One');
+
+        // The page's name is no longer needed, and an account without a
+        // display name falls back the way the Super Course save does.
+        await request(app({ db, user: { userId: 's1', role: 'student', username: 'stu1' } })).post('/save')
+            .send({ ...payload, sessionId: 'v3' }).expect(200);
+        expect((await db.collection('chat_sessions').findOne({ sessionId: 'v3' })).studentName).toBe('stu1');
+    });
 });
 
 describe('source-attributed document downloads', () => {
@@ -262,7 +278,12 @@ describe('main chat pipeline', () => {
     }
 
     function aiWith({ results = [], responses = [{ content: 'A grounded answer.', model: 'model', usage: { tokens: 9 } }] } = {}) {
-        const qdrant = { searchDocuments: jest.fn(async () => results) };
+        const qdrant = {
+            searchDocuments: jest.fn(async () => results),
+            // Fan-out path (searchScope.length > 1): defaults to no hits for
+            // any lecture unless a test overrides it with mockResolvedValueOnce.
+            searchDocumentsByLecture: jest.fn(async () => new Map()),
+        };
         const llm = {
             sendMessage: jest.fn(),
             analyzeMentalHealth: jest.fn(async () => ({ concernLevel: 'no concern', reason: '' })),
@@ -274,8 +295,8 @@ describe('main chat pipeline', () => {
 
     test('validates DB, message, course context, and published unit', async () => {
         expect((await request(app({ db: null })).post('/').send({ message: 'hi' })).status).toBe(503);
-        // Current logging calls .substring() before type validation, so numeric input reaches the catch handler.
-        expect((await request(app({ db: memoryDb({}) })).post('/').send({ message: 4 })).status).toBe(500);
+        // A message that is not a string is rejected, not thrown on.
+        expect((await request(app({ db: memoryDb({}) })).post('/').send({ message: 4 })).status).toBe(400);
         expect((await request(app({ db: memoryDb({}) })).post('/').send({ message: 'hi' })).status).toBe(400);
         expect((await request(app({ db: memoryDb({ courses: [] }) })).post('/').send({ message: 'hi', courseId: 'C1', unitName: 'Unit 1' })).status).toBe(404);
         aiWith();
@@ -286,6 +307,54 @@ describe('main chat pipeline', () => {
         const res = await request(app({ db: memoryDb({}) })).post('/').send({ message: 'this is shit', courseId: 'missing', unitName: 'none' });
         expect(res.status).toBe(200);
         expect(res.body).toMatchObject({ model: 'system', usage: { tokens: 0 }, debug: { profanityFiltered: true } });
+    });
+
+    describe('announcing the student\'s message (src/services/activityEvents.js)', () => {
+        let announce;
+        beforeEach(() => {
+            announce = jest.spyOn(activityEvents, 'announceChatMessage').mockResolvedValue({ started: false, sent: false });
+        });
+        afterEach(() => announce.mockRestore());
+
+        test('a message BiocBot answers is announced once, with its chat and unit', async () => {
+            const db = chatDb();
+            aiWith();
+            const res = await request(app({ db, user: student })).post('/').send({
+                message: 'Explain ATP', courseId: 'C1', unitName: 'Unit 1', conversationId: 'autosave_1764000000000_abc123def'
+            });
+            expect(res.status).toBe(200);
+            expect(announce).toHaveBeenCalledTimes(1);
+            expect(announce).toHaveBeenCalledWith(db, student, {
+                courseId: 'C1', sessionId: 'autosave_1764000000000_abc123def', unit: 'Unit 1'
+            });
+        });
+
+        test('the reply never waits on it', async () => {
+            announce.mockReturnValue(new Promise(() => {}));
+            aiWith();
+            const res = await request(app({ db: chatDb(), user: student })).post('/').send({
+                message: 'Explain ATP', courseId: 'C1', unitName: 'Unit 1', conversationId: 'autosave_1'
+            });
+            expect(res.status).toBe(200);
+            expect(res.body.message).toBe('A grounded answer.');
+        });
+
+        test("not for the language check's warning, a missing course, an unpublished unit, or an explanation the page asks for", async () => {
+            await request(app({ db: memoryDb({}), user: student })).post('/').send({ message: 'this is shit', courseId: 'C1', unitName: 'Unit 1', conversationId: 'autosave_1' });
+            await request(app({ db: memoryDb({ courses: [] }), user: student })).post('/').send({ message: 'hi', courseId: 'C1', unitName: 'Unit 1', conversationId: 'autosave_1' });
+            aiWith();
+            const hidden = await request(app({ db: chatDb(), user: student })).post('/').send({ message: 'hi', courseId: 'C1', unitName: 'Hidden', conversationId: 'autosave_1' });
+            expect(hidden.status).toBe(400);
+            aiWith();
+            const unpublished = chatDb({ lectures: [{ name: 'Unit 1', isPublished: false }] });
+            expect((await request(app({ db: unpublished, user: student })).post('/').send({ message: 'hi', courseId: 'C1', unitName: 'Unit 1', conversationId: 'autosave_1' })).status).toBe(400);
+            aiWith();
+            await request(app({ db: chatDb(), user: student })).post('/').send({
+                message: 'Explain this', courseId: 'C1', unitName: 'Unit 1', conversationId: 'autosave_1',
+                isExplanationRequest: { topic: 'Not an approved topic' }, topic: 'Not an approved topic'
+            });
+            expect(announce).not.toHaveBeenCalled();
+        });
     });
 
     test('retrieves course chunks and returns citations, attribution, and retrieval scope', async () => {
@@ -303,9 +372,16 @@ describe('main chat pipeline', () => {
         expect(llm.sendMessage.mock.calls[0][0]).toContain('ATP powers cells');
     });
 
-    test('additive secondary retrieval falls back and preserves conversation context', async () => {
+    test('a vague message with no unit/broad-phrase reference stays on the plain pooled search, even with >1 unit in scope', async () => {
+        // This is the regression a code reviewer caught: additive scope
+        // naturally contains several units, but an ordinary single-topic
+        // question ("continue") isn't asking about more than one of them.
+        // Fanning it out anyway would spread its one relevant unit's slots
+        // across every other in-scope unit, and could even drop the
+        // current unit's own content - this must keep using the same plain
+        // pooled search it always did pre-fan-out.
         const results = [{ score: 0.05, lectureName: 'Unit 2', fileName: 'extra.txt', type: 'additional', chunkText: 'extra' }];
-        const { qdrant } = aiWith({ results });
+        const { qdrant, llm } = aiWith();
         qdrant.searchDocuments.mockResolvedValueOnce([]).mockResolvedValueOnce(results);
         const db = chatDb({
             isAdditiveRetrieval: true,
@@ -317,10 +393,487 @@ describe('main chat pipeline', () => {
             conversationContext: { conversationMessages: [{ role: 'user', content: 'Earlier' }, { role: 'assistant', content: 'Reply' }] },
         });
         expect(res.status).toBe(200);
-        expect(res.body.retrieval).toEqual({ mode: 'additive', lectureNames: ['Unit 1', 'Unit 2'] });
-        expect(qdrant.searchDocuments.mock.calls[0][1]).toMatchObject({ excludeAdditionalMaterials: true });
-        expect(qdrant.searchDocuments.mock.calls[1][1]).toMatchObject({ additionalMaterialsOnly: true });
+        expect(res.body.retrieval).toEqual({ mode: 'additive', lectureNames: ['Unit 1', 'Unit 2'], searchScope: ['Unit 1', 'Unit 2'] });
+        expect(qdrant.searchDocumentsByLecture).not.toHaveBeenCalled();
+        expect(qdrant.searchDocuments.mock.calls[0][1]).toMatchObject({ lectureNames: ['Unit 1', 'Unit 2'], excludeAdditionalMaterials: true });
+        expect(qdrant.searchDocuments.mock.calls[1][1]).toMatchObject({ lectureNames: ['Unit 1', 'Unit 2'], additionalMaterialsOnly: true });
         expect(res.body.sourceAttribution.source).toBe('GPT');
+        // Protege mode's own instructions must survive a conversationContext
+        // turn instead of being replaced by the tutor-mode wrapper (the
+        // "related bug" flagged alongside issue #594's main findings).
+        expect(llm.sendMessage.mock.calls[0][0]).toContain('Do not explain the context to the user');
+        expect(llm.sendMessage.mock.calls[0][0]).toContain('Previous conversation:');
+        expect(llm.sendMessage.mock.calls[0][0]).toContain('Student: continue');
+    });
+
+    test('an explicit multi-unit request narrows the search scope and guarantees each named unit a slot', async () => {
+        const unit5 = [{ id: '5a', score: 0.6, lectureName: 'Unit 5', fileName: 'u5.pdf', documentId: 'd5', chunkText: 'mutation content' }];
+        const unit6 = [{ id: '6a', score: 0.4, lectureName: 'Unit 6', fileName: 'u6.pdf', documentId: 'd6', chunkText: 'population genetics content' }];
+        const unit7 = [{ id: '7a', score: 0.9, lectureName: 'Unit 7', fileName: 'u7.pdf', documentId: 'd7', chunkText: 'natural selection content' }];
+        const { qdrant, llm } = aiWith();
+        qdrant.searchDocumentsByLecture.mockResolvedValueOnce(new Map([
+            ['Unit 5', unit5], ['Unit 6', unit6], ['Unit 7', unit7],
+        ]));
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: ['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4', 'Unit 5', 'Unit 6', 'Unit 7'].map(name => ({ name, isPublished: true })),
+        });
+        const res = await request(app({ db })).post('/').send({
+            message: 'Quiz me on units 5, 6, and 7.', courseId: 'C1', unitName: 'Unit 7',
+        });
+        expect(res.status).toBe(200);
+        // Full allowed scope is still every published unit up to the current
+        // one; only the *search* narrows to what was explicitly asked for.
+        expect(res.body.retrieval.lectureNames).toHaveLength(7);
+        expect(res.body.retrieval.searchScope).toEqual(['Unit 5', 'Unit 6', 'Unit 7']);
+        expect(qdrant.searchDocumentsByLecture).toHaveBeenCalledWith(
+            'Quiz me on units 5, 6, and 7.', 'C1', ['Unit 5', 'Unit 6', 'Unit 7'], 5, {}
+        );
+        const lecturesCited = res.body.citations.map(c => c.lectureName).sort();
+        expect(lecturesCited).toEqual(['Unit 5', 'Unit 6', 'Unit 7']);
+    });
+
+    test('a "through" range narrows to every unit in the range', async () => {
+        const { qdrant } = aiWith();
+        qdrant.searchDocumentsByLecture.mockResolvedValueOnce(new Map());
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: ['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4', 'Unit 5'].map(name => ({ name, isPublished: true })),
+        });
+        await request(app({ db })).post('/').send({
+            message: 'Quiz me on the content of units 1 through 5.', courseId: 'C1', unitName: 'Unit 5',
+        });
+        expect(qdrant.searchDocumentsByLecture.mock.calls[0][2]).toEqual(['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4', 'Unit 5']);
+    });
+
+    test('"unit 4" narrows to exactly one unit', async () => {
+        // Narrows to exactly one unit, so this takes the plain
+        // searchDocuments path (no need to fan out across a single unit).
+        const { qdrant } = aiWith();
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: ['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4', 'Unit 5'].map(name => ({ name, isPublished: true })),
+        });
+        await request(app({ db })).post('/').send({
+            message: 'Explain unit 4 for me.', courseId: 'C1', unitName: 'Unit 5',
+        });
+        expect(qdrant.searchDocuments.mock.calls[0][1]).toMatchObject({ lectureNames: ['Unit 4'] });
+    });
+
+    test.each(['chapter', 'week', 'lecture', 'module', 'lesson'])(
+        '"%s 4" is no longer treated as a unit reference (only "unit" is, since real unit names are always "Unit N")',
+        async (word) => {
+            // A course can have several lectures per week, so "week 3" or
+            // "lecture 2" don't reliably correspond to a single unit number
+            // the way "unit 3"/"unit 2" always does - these must fall
+            // through to the full normal scope, not narrow to a guess.
+            const { qdrant } = aiWith();
+            const db = chatDb({
+                isAdditiveRetrieval: true,
+                lectures: ['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4', 'Unit 5'].map(name => ({ name, isPublished: true })),
+            });
+            await request(app({ db })).post('/').send({
+                message: `Explain ${word} 4 for me.`, courseId: 'C1', unitName: 'Unit 5',
+            });
+            expect(qdrant.searchDocuments.mock.calls[0][1]).toMatchObject({
+                lectureNames: ['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4', 'Unit 5'],
+            });
+        }
+    );
+
+    test('a number resolves by position in the published order, even when the lecture title has no digit at all', async () => {
+        // The instructor titled their 4th upload "Gene expression and
+        // regulation" with no unit number anywhere in it - "unit 4" must
+        // still resolve to that document by its position in course order,
+        // not by scanning its name for a digit.
+        const { qdrant } = aiWith();
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: [
+                'High School Review', 'Atomic Structure', 'Periodic Trends',
+                'Gene expression and regulation', 'Polymers',
+            ].map(name => ({ name, isPublished: true })),
+        });
+        await request(app({ db })).post('/').send({
+            message: 'what was unit 4 about?', courseId: 'C1', unitName: 'Polymers',
+        });
+        expect(qdrant.searchDocuments.mock.calls[0][1]).toMatchObject({ lectureNames: ['Gene expression and regulation'] });
+    });
+
+    test('a broad "each unit"-style request fans out across the full additive scope, not a narrowed one', async () => {
+        // This is the real issue #594 incident's condition: additive mode
+        // spans many units, and the message carries no specific unit number
+        // at all - just "each unit". detectRequestedUnits can't narrow this
+        // (no number to find), but it's caught by the explicit broad-phrase
+        // detector, so fix B's fan-out still covers every in-scope unit
+        // instead of falling back to the old pooled search that caused #594.
+        const { qdrant } = aiWith();
+        qdrant.searchDocumentsByLecture.mockResolvedValueOnce(new Map());
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: ['Unit 1', 'Unit 2', 'Unit 3'].map(name => ({ name, isPublished: true })),
+        });
+        const res = await request(app({ db })).post('/').send({
+            message: 'give me a quiz on the content of each unit', courseId: 'C1', unitName: 'Unit 3',
+        });
+        expect(res.body.retrieval.searchScope).toEqual(['Unit 1', 'Unit 2', 'Unit 3']);
+        expect(qdrant.searchDocumentsByLecture.mock.calls[0][2]).toEqual(['Unit 1', 'Unit 2', 'Unit 3']);
+    });
+
+    test('a broad request raises K to cover the whole scope, up to the app max', async () => {
+        const { qdrant } = aiWith();
+        qdrant.searchDocumentsByLecture.mockResolvedValueOnce(new Map());
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: Array.from({ length: 8 }, (_, i) => ({ name: `Unit ${i + 1}`, isPublished: true })),
+        });
+        // Course Top-K is mocked at 5; 8 units in scope must raise K to 8.
+        await request(app({ db })).post('/').send({
+            message: 'give me a quiz on the content of each unit', courseId: 'C1', unitName: 'Unit 8',
+        });
+        expect(qdrant.searchDocumentsByLecture.mock.calls[0][3]).toBe(8);
+    });
+
+    test('a broad request that still can\'t cover every unit even at the app max uses softer "not included" wording, not "no material"', async () => {
+        // More units in scope (25) than the app's max Top-K (20) - raising K
+        // for the broad request still can't guarantee every unit a slot.
+        // Whatever's left out at that point is a capacity cut, not a
+        // genuine content gap, so the coverage note must say so rather than
+        // claiming "no material" the way an explicit per-unit request does.
+        const lectureNames = Array.from({ length: 25 }, (_, i) => `Unit ${i + 1}`);
+        const byLecture = new Map(lectureNames.slice(0, 20).map(name => [name, [
+            { score: 0.5, lectureName: name, fileName: `${name}.pdf`, documentId: `d-${name}`, chunkText: `${name} content` },
+        ]]));
+        const { qdrant, llm } = aiWith();
+        qdrant.searchDocumentsByLecture.mockResolvedValueOnce(byLecture);
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: lectureNames.map(name => ({ name, isPublished: true })),
+        });
+        const res = await request(app({ db })).post('/').send({
+            message: 'quiz me on every unit', courseId: 'C1', unitName: 'Unit 25',
+        });
+        expect(res.status).toBe(200);
+        expect(qdrant.searchDocumentsByLecture.mock.calls[0][3]).toBe(20); // capped at MAX_RAG_TOP_K
+        const sentMessage = llm.sendMessage.mock.calls[0][0];
+        expect(sentMessage).toContain('were not included in this answer');
+        expect(sentMessage).not.toContain('No material was retrieved for');
+    });
+
+    test('"everything so far" also triggers the broad-phrase fan-out', async () => {
+        const { qdrant } = aiWith();
+        qdrant.searchDocumentsByLecture.mockResolvedValueOnce(new Map());
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: ['Unit 1', 'Unit 2', 'Unit 3'].map(name => ({ name, isPublished: true })),
+        });
+        const res = await request(app({ db })).post('/').send({
+            message: 'can you summarize everything so far?', courseId: 'C1', unitName: 'Unit 3',
+        });
+        expect(res.body.retrieval.searchScope).toEqual(['Unit 1', 'Unit 2', 'Unit 3']);
+        expect(qdrant.searchDocumentsByLecture.mock.calls[0][2]).toEqual(['Unit 1', 'Unit 2', 'Unit 3']);
+    });
+
+    test('a huge range is clamped to the course\'s real units instead of hanging or crashing', async () => {
+        const { qdrant } = aiWith();
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: ['Unit 1', 'Unit 2', 'Unit 3'].map(name => ({ name, isPublished: true })),
+        });
+        const start = Date.now();
+        const res = await request(app({ db })).post('/').send({
+            message: 'units 1 through 999999999', courseId: 'C1', unitName: 'Unit 3',
+        });
+        expect(Date.now() - start).toBeLessThan(500);
+        expect(res.status).toBe(200);
+        expect(res.body.retrieval.searchScope).toEqual(['Unit 1', 'Unit 2', 'Unit 3']);
+    });
+
+    test('a stray unrelated number in the same sentence is not picked up as another unit', async () => {
+        // "In unit 4, what are the 3 levels of regulation?" - the "3" is not
+        // connected to "unit" by any list/range grammar, so it must not be
+        // read as "unit 3".
+        const { qdrant } = aiWith();
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: ['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4'].map(name => ({ name, isPublished: true })),
+        });
+        await request(app({ db })).post('/').send({
+            message: 'In unit 4, what are the 3 levels of regulation?', courseId: 'C1', unitName: 'Unit 4',
+        });
+        expect(qdrant.searchDocuments.mock.calls[0][1]).toMatchObject({ lectureNames: ['Unit 4'] });
+    });
+
+    test('a number directly connected to "unit" narrows correctly even with an unrelated number right after it', async () => {
+        // "unit 5 has 2 types of mutation" - the "2" immediately follows
+        // "unit 5" in the sentence but isn't connected to "unit" by any
+        // list/range grammar, so it must not be read as "unit 2" too.
+        const { qdrant } = aiWith();
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: ['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4', 'Unit 5'].map(name => ({ name, isPublished: true })),
+        });
+        await request(app({ db })).post('/').send({
+            message: 'unit 5 has 2 types of mutation right?', courseId: 'C1', unitName: 'Unit 5',
+        });
+        expect(qdrant.searchDocuments.mock.calls[0][1]).toMatchObject({ lectureNames: ['Unit 5'] });
+    });
+
+    test('a slide number does not get mistaken for a second unit reference', async () => {
+        // "On slide 7 of unit 2" - "slide" is deliberately not a recognized
+        // unit word, so "7" must never be read as another unit number.
+        const { qdrant } = aiWith();
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: ['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4', 'Unit 5', 'Unit 6', 'Unit 7'].map(name => ({ name, isPublished: true })),
+        });
+        await request(app({ db })).post('/').send({
+            message: 'On slide 7 of unit 2 what does the graph show?', courseId: 'C1', unitName: 'Unit 7',
+        });
+        expect(qdrant.searchDocuments.mock.calls[0][1]).toMatchObject({ lectureNames: ['Unit 2'] });
+    });
+
+    test('a number resolves by the digit in the unit\'s label, not by position, when an earlier unit is unpublished', async () => {
+        // Unit 1 is unpublished (deleted/hidden), so "Unit 4" sits at array
+        // position 3, not 4. Matching by position would resolve "unit 4" to
+        // the wrong lecture; matching by the digit in its actual name/label
+        // (what the student sees) resolves it correctly regardless.
+        const { qdrant } = aiWith();
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: [
+                { name: 'Unit 1', isPublished: false },
+                { name: 'Unit 2', isPublished: true },
+                { name: 'Unit 3', isPublished: true },
+                { name: 'Unit 4', isPublished: true },
+            ],
+        });
+        await request(app({ db })).post('/').send({
+            message: 'what was unit 4 about?', courseId: 'C1', unitName: 'Unit 4',
+        });
+        expect(qdrant.searchDocuments.mock.calls[0][1]).toMatchObject({ lectureNames: ['Unit 4'] });
+    });
+
+    test('a number resolves by the digit in the unit\'s label even when units are reordered', async () => {
+        // Published order here is Unit 1, Unit 3, Unit 2 - Unit 2 sits at
+        // array position 3. Matching by position would resolve "unit 2" to
+        // whatever is at position 2 (Unit 3, the wrong lecture); matching by
+        // the digit in the name resolves it correctly regardless of order.
+        const { qdrant } = aiWith();
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: [
+                { name: 'Unit 1', isPublished: true },
+                { name: 'Unit 3', isPublished: true },
+                { name: 'Unit 2', isPublished: true },
+            ],
+        });
+        await request(app({ db })).post('/').send({
+            message: 'what was unit 2 about?', courseId: 'C1', unitName: 'Unit 2',
+        });
+        expect(qdrant.searchDocuments.mock.calls[0][1]).toMatchObject({ lectureNames: ['Unit 2'] });
+    });
+
+    test('a unit\'s display name mentioned in passing does not narrow the scope away from the student\'s current unit', async () => {
+        // A unit titled "Cells" must not act as a keyword filter on any
+        // message that happens to contain the word "cells" - that would
+        // wrongly narrow the scope to just that unit and drop the student's
+        // actual current unit (Unit 5) from the search entirely.
+        const { qdrant } = aiWith();
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: [
+                { name: 'Unit 1', isPublished: true },
+                { name: 'Unit 2', isPublished: true, displayName: 'Cells' },
+                { name: 'Unit 3', isPublished: true },
+                { name: 'Unit 4', isPublished: true },
+                { name: 'Unit 5', isPublished: true },
+            ],
+        });
+        await request(app({ db })).post('/').send({
+            message: 'How do immune cells recognize antigens?', courseId: 'C1', unitName: 'Unit 5',
+        });
+        expect(qdrant.searchDocuments.mock.calls[0][1]).toMatchObject({
+            lectureNames: ['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4', 'Unit 5'],
+        });
+    });
+
+    test('a unit\'s display name adds that unit to the scope when "unit" appears next to it, alongside the student\'s current unit', async () => {
+        // "the Cells unit" is a genuine, deliberate unit reference, unlike
+        // an incidental mention of the same word - this must still bring
+        // Unit 2 into scope. But a display-name match alone (no explicit
+        // "unit 2") isn't confident enough to narrow the scope down to only
+        // that unit - it adds Unit 2 to the student's actual current unit
+        // (Unit 3) rather than replacing it, so this fans out across both.
+        const { qdrant } = aiWith();
+        qdrant.searchDocumentsByLecture.mockResolvedValueOnce(new Map());
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: [
+                { name: 'Unit 1', isPublished: true },
+                { name: 'Unit 2', isPublished: true, displayName: 'Cells' },
+                { name: 'Unit 3', isPublished: true },
+            ],
+        });
+        const res = await request(app({ db })).post('/').send({
+            message: 'Can you quiz me on the Cells unit?', courseId: 'C1', unitName: 'Unit 3',
+        });
+        expect(res.body.retrieval.searchScope).toEqual(['Unit 2', 'Unit 3']);
+    });
+
+    test.each([
+        'In this unit, how do cells divide?',
+        'Does this unit cover cells?',
+    ])('"this unit" phrasing near a display name ("%s") keeps the student\'s current unit in scope instead of narrowing away from it', async (message) => {
+        // The proximity check that lets "the Cells unit" narrow also matches
+        // "this unit" when a display name happens to be nearby, even though
+        // the student means the unit they're actually in (Unit 8), not the
+        // display-name unit (Unit 2). A display-name-only match must add
+        // Unit 2 to scope, not drop Unit 8.
+        const { qdrant } = aiWith();
+        qdrant.searchDocumentsByLecture.mockResolvedValueOnce(new Map());
+        const lectures = Array.from({ length: 8 }, (_, i) => ({ name: `Unit ${i + 1}`, isPublished: true }));
+        lectures[1].displayName = 'Cells';
+        const db = chatDb({ isAdditiveRetrieval: true, lectures });
+
+        const res = await request(app({ db })).post('/').send({
+            message, courseId: 'C1', unitName: 'Unit 8',
+        });
+        expect(res.body.retrieval.searchScope).toEqual(['Unit 2', 'Unit 8']);
+    });
+
+    describe('a named unit next to the student\'s current unit', () => {
+        const eightUnitCourse = (isAdditiveRetrieval) => chatDb({
+            isAdditiveRetrieval,
+            lectures: Array.from({ length: 8 }, (_, i) => ({ name: `Unit ${i + 1}`, isPublished: true })),
+        });
+        const ask = (db, message, unitName) => request(app({ db })).post('/').send({ message, courseId: 'C1', unitName });
+
+        test.each([
+            'How does this unit relate to unit 2?',
+            'compare unit 2 with this unit',
+            'Is the current unit connected to unit 2?',
+            "Is the unit we're on connected to unit 2?",
+            'Is the unit we’re on connected to unit 2?',
+            "Does the unit I'm in build on unit 2?",
+        ])('additive on: "%s" searches both units', async (message) => {
+            const { qdrant } = aiWith();
+            const res = await ask(eightUnitCourse(true), message, 'Unit 8');
+            expect(res.body.retrieval.searchScope).toEqual(['Unit 2', 'Unit 8']);
+            expect(qdrant.searchDocumentsByLecture).toHaveBeenCalled();
+        });
+
+        test('additive on: naming a unit without pointing at the current one still narrows to it', async () => {
+            aiWith();
+            const res = await ask(eightUnitCourse(true), 'What was unit 2 about?', 'Unit 8');
+            expect(res.body.retrieval.searchScope).toEqual(['Unit 2']);
+        });
+
+        test('additive on: "this unit" on its own keeps the full additive scope', async () => {
+            const { qdrant } = aiWith();
+            const res = await ask(eightUnitCourse(true), 'How does this unit build on the earlier ones?', 'Unit 8');
+            expect(res.body.retrieval.searchScope).toHaveLength(8);
+            expect(qdrant.searchDocumentsByLecture).not.toHaveBeenCalled();
+        });
+
+        test('additive on: a later unit stays out of reach when compared to this unit', async () => {
+            aiWith();
+            const res = await ask(eightUnitCourse(true), 'How does this unit relate to unit 7?', 'Unit 3');
+            expect(res.body.retrieval.searchScope).toEqual(['Unit 3']);
+        });
+
+        test.each([
+            'What was unit 2 about?',
+            'How does this unit relate to unit 2?',
+        ])('additive off: "%s" stays in the current unit', async (message) => {
+            const { qdrant } = aiWith();
+            const res = await ask(eightUnitCourse(false), message, 'Unit 8');
+            expect(res.body.retrieval.searchScope).toEqual(['Unit 8']);
+            expect(qdrant.searchDocumentsByLecture).not.toHaveBeenCalled();
+        });
+    });
+
+    test('explicit requests name more units than the configured Top-K still get every named unit a slot', async () => {
+        const { qdrant } = aiWith();
+        qdrant.searchDocumentsByLecture.mockResolvedValueOnce(new Map());
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: ['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4', 'Unit 5', 'Unit 6', 'Unit 7', 'Unit 8']
+                .map(name => ({ name, isPublished: true })),
+        });
+        // Course Top-K is mocked at 5; naming 8 units must raise the
+        // effective K to 8, not truncate back down to 5.
+        await request(app({ db })).post('/').send({
+            message: 'quiz me on units 1, 2, 3, 4, 5, 6, 7, and 8', courseId: 'C1', unitName: 'Unit 8',
+        });
+        expect(qdrant.searchDocumentsByLecture.mock.calls[0][3]).toBe(8);
+    });
+
+    test('messageToSend names which units have content and which are missing, and never tells the student to upload material', async () => {
+        const results = [{ score: 0.6, lectureName: 'Unit 2', fileName: 'u2.pdf', documentId: 'd2', chunkText: 'covered content' }];
+        const { qdrant, llm } = aiWith();
+        qdrant.searchDocumentsByLecture.mockResolvedValueOnce(new Map([['Unit 2', results]])); // Unit 4 comes back empty
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: [{ name: 'Unit 1', isPublished: true }, { name: 'Unit 2', isPublished: true }, { name: 'Unit 4', isPublished: true }],
+        });
+        const res = await request(app({ db })).post('/').send({
+            message: 'Summarize units 2 and 4.', courseId: 'C1', unitName: 'Unit 4',
+        });
+        expect(res.status).toBe(200);
+        const sentMessage = llm.sendMessage.mock.calls[0][0];
+        expect(sentMessage).toContain('only includes material from: Unit 2');
+        expect(sentMessage).toContain('No material was retrieved for: Unit 4');
+        expect(sentMessage.toLowerCase()).toContain('never ask the student to upload');
+    });
+
+    test('an ordinary additive question with no unit named never claims other in-scope units have "no material"', async () => {
+        // Additive mode, student in Unit 3, no specific unit referenced and
+        // no broad phrase - this is the plain pooled-search path. Units 1
+        // and 2 simply didn't make the top results for this ordinary
+        // question; that must not be reported as "no material" for them,
+        // since the student never asked about them in the first place.
+        const results = [{ score: 0.7, lectureName: 'Unit 3', fileName: 'u3.pdf', documentId: 'd3', chunkText: 'current unit content' }];
+        const { qdrant, llm } = aiWith({ results });
+        const db = chatDb({
+            isAdditiveRetrieval: true,
+            lectures: ['Unit 1', 'Unit 2', 'Unit 3'].map(name => ({ name, isPublished: true })),
+        });
+        const res = await request(app({ db })).post('/').send({
+            message: 'Can you give me an example of this concept?', courseId: 'C1', unitName: 'Unit 3',
+        });
+        expect(res.status).toBe(200);
+        expect(qdrant.searchDocumentsByLecture).not.toHaveBeenCalled();
+        const sentMessage = llm.sendMessage.mock.calls[0][0];
+        expect(sentMessage).toContain('only includes material from: Unit 3');
+        expect(sentMessage).not.toContain('No material was retrieved for');
+        expect(sentMessage).not.toContain('not included in this answer');
+    });
+
+    test('explain mode keeps its own instructions across a conversation turn', async () => {
+        const { llm } = aiWith();
+        const res = await request(app({ db: chatDb() })).post('/').send({
+            message: 'go deeper', courseId: 'C1', unitName: 'Unit 1', isExplanationRequest: true,
+            conversationContext: { conversationMessages: [{ role: 'user', content: 'what is ATP' }, { role: 'assistant', content: 'ATP is...' }] },
+        });
+        expect(res.status).toBe(200);
+        const sentMessage = llm.sendMessage.mock.calls[0][0];
+        expect(sentMessage).toContain('Use the provided course context to help explain the concept if needed');
+        expect(sentMessage).toContain('Previous conversation:');
+        expect(sentMessage).toContain('Student: go deeper');
+    });
+
+    test('protege mode keeps its own instructions across a conversation turn', async () => {
+        const { llm } = aiWith();
+        const res = await request(app({ db: chatDb() })).post('/').send({
+            message: 'go deeper', courseId: 'C1', unitName: 'Unit 1', mode: 'protege',
+            conversationContext: { conversationMessages: [{ role: 'user', content: 'what is ATP' }, { role: 'assistant', content: 'ATP is...' }] },
+        });
+        expect(res.status).toBe(200);
+        const sentMessage = llm.sendMessage.mock.calls[0][0];
+        expect(sentMessage).toContain('Do not explain the context to the user');
+        expect(sentMessage).toContain('Previous conversation:');
+        expect(sentMessage).toContain('Student: go deeper');
     });
 
     test('summary classification can append a re-prompt and truncated output auto-continues', async () => {

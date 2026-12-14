@@ -24,7 +24,63 @@ const appState = {
 let courseIdCache = null;
 let courseIdPromise = null;
 let redirectInProgress = false;
+
+// Batch resolve (#692): flagIds currently checked for a batch approve/dismiss action.
+const selectedFlagIds = new Set();
 const SUPER_COURSE_FLAG_COURSE_ID = 'SUPER_COURSE';
+
+// Canned resolution notes (#694): quick-pick text an instructor/TA can insert
+// into an approve or dismiss note instead of typing one from scratch each
+// time. Free-text entry is still always available alongside these.
+const CANNED_RESPONSES = [
+    'Reviewed and approved — the content is accurate as written.',
+    'Not inappropriate, just a sensitive topic. No change needed.',
+    'Duplicate of an existing flag; already addressed.',
+    'Content corrected based on your report. Thank you for flagging this!',
+    'Unable to reproduce the issue as described.'
+];
+
+// Attribute-safe escape (escapeHtml only covers text-node content, not the
+// quote characters a data-* attribute value needs escaped).
+function escapeAttr(text) {
+    return escapeHtml(text).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function renderCannedResponseChips(textareaId) {
+    return `
+        <div class="canned-response-chips" role="group" aria-label="Insert a canned resolution note">
+            ${CANNED_RESPONSES.map(text => `
+                <button type="button" class="canned-response-chip"
+                        data-textarea-id="${escapeAttr(textareaId)}" data-canned-text="${escapeAttr(text)}">
+                    ${escapeHtml(text.length > 42 ? `${text.slice(0, 39)}...` : text)}
+                </button>
+            `).join('')}
+        </div>
+    `;
+}
+
+/**
+ * Insert a canned response into a note textarea. Replaces the textarea's
+ * current content (including the approve form's pre-filled default message)
+ * rather than appending, so picking a chip gives a clean starting point the
+ * instructor can still freely edit on top of.
+ */
+function insertCannedResponse(textareaId, text) {
+    const textarea = document.getElementById(textareaId);
+    if (!textarea) return;
+    textarea.value = text;
+    textarea.focus();
+}
+
+// Event delegation for canned-response chips: these are re-rendered on every
+// list refresh, so a single document-level listener avoids having to rebind
+// per-button handlers (and sidesteps embedding free text inside an inline
+// onclick, which is fragile to quote characters).
+document.addEventListener('click', event => {
+    const chip = event.target.closest('.canned-response-chip');
+    if (!chip) return;
+    insertCannedResponse(chip.dataset.textareaId, chip.dataset.cannedText);
+});
 
 // superchatId -> bucket name, for labeling super-course flags by their bucket.
 const superchatNameById = new Map();
@@ -266,6 +322,10 @@ document.addEventListener('DOMContentLoaded', async function() {
     // Load mental health flags section
     loadMentalHealthFlags();
     initMHEventListeners();
+
+    // Load flashcard "review again" stats section
+    initReviewAgainModal();
+    loadReviewAgainStats();
 });
 
 /**
@@ -559,6 +619,20 @@ function initializeEventListeners() {
     if (refreshButton) {
         refreshButton.addEventListener('click', handleRefresh);
     }
+
+    // Batch resolve controls (#692)
+    const selectAllFlags = document.getElementById('batch-select-all-flags');
+    if (selectAllFlags) {
+        selectAllFlags.addEventListener('change', () => handleSelectAllFlagsChange(selectAllFlags.checked));
+    }
+    const batchApproveBtn = document.getElementById('batch-approve-flags');
+    if (batchApproveBtn) {
+        batchApproveBtn.addEventListener('click', batchApproveSelectedFlags);
+    }
+    const batchCancelBtn = document.getElementById('batch-cancel-selection');
+    if (batchCancelBtn) {
+        batchCancelBtn.addEventListener('click', cancelFlagSelection);
+    }
 }
 
 function addKeyboardPickerActivation(selectElement) {
@@ -817,6 +891,121 @@ function renderFlaggedContent() {
         const flagElement = createFlagElement(flag);
         flaggedList.appendChild(flagElement);
     });
+
+    updateBatchControlsUI();
+}
+
+/**
+ * Batch resolve (#692): selection + "select all" + Approve/Dismiss Selected.
+ */
+function toggleFlagSelection(flagId, checked) {
+    if (checked) {
+        selectedFlagIds.add(flagId);
+    } else {
+        selectedFlagIds.delete(flagId);
+    }
+    updateBatchControlsUI();
+}
+
+function getVisibleSelectedFlagIds() {
+    return Array.from(document.querySelectorAll('.flag-select-checkbox:checked'))
+        .map(checkbox => checkbox.dataset.selectFlagId);
+}
+
+function updateBatchControlsUI() {
+    const checkboxes = Array.from(document.querySelectorAll('.flag-select-checkbox'));
+    const checkedCount = checkboxes.filter(checkbox => checkbox.checked).length;
+
+    const countEl = document.getElementById('batch-selection-count');
+    if (countEl) countEl.textContent = `${checkedCount} selected`;
+
+    const approveBtn = document.getElementById('batch-approve-flags');
+    const cancelBtn = document.getElementById('batch-cancel-selection');
+    if (approveBtn) approveBtn.disabled = checkedCount === 0;
+    if (cancelBtn) cancelBtn.disabled = checkedCount === 0;
+
+    const selectAll = document.getElementById('batch-select-all-flags');
+    if (selectAll) {
+        selectAll.checked = checkboxes.length > 0 && checkedCount === checkboxes.length;
+        selectAll.indeterminate = checkedCount > 0 && checkedCount < checkboxes.length;
+    }
+}
+
+function handleSelectAllFlagsChange(checked) {
+    document.querySelectorAll('.flag-select-checkbox').forEach(checkbox => {
+        checkbox.checked = checked;
+        if (checked) {
+            selectedFlagIds.add(checkbox.dataset.selectFlagId);
+        } else {
+            selectedFlagIds.delete(checkbox.dataset.selectFlagId);
+        }
+    });
+    updateBatchControlsUI();
+}
+
+// Clears the current batch selection without touching any flag (#692: the
+// "Cancel" button next to Approve Selected is just a clear-selection action,
+// not a batch dismiss - dismissing stays a per-flag action on each card).
+function cancelFlagSelection() {
+    selectedFlagIds.clear();
+    document.querySelectorAll('.flag-select-checkbox').forEach(checkbox => {
+        checkbox.checked = false;
+    });
+    updateBatchControlsUI();
+}
+
+// Approves and resolves every selected flag (no reply message is sent -
+// that's still only available per-flag via Approve & Reply).
+async function batchApproveSelectedFlags() {
+    const flagIds = getVisibleSelectedFlagIds();
+    if (flagIds.length === 0) return;
+
+    // Design-system confirm dialog (#759) instead of the native browser one.
+    const confirmed = await confirmDialog(`Approve ${flagIds.length} selected flag${flagIds.length === 1 ? '' : 's'}?`, {
+        title: 'Approve selected flags?',
+        confirmLabel: 'Approve'
+    });
+    if (!confirmed) return;
+
+    const approveBtn = document.getElementById('batch-approve-flags');
+    const cancelBtn = document.getElementById('batch-cancel-selection');
+    if (approveBtn) approveBtn.disabled = true;
+    if (cancelBtn) cancelBtn.disabled = true;
+
+    const instructorId = getCurrentInstructorId();
+
+    const results = await Promise.allSettled(flagIds.map(flagId =>
+        fetch(`/api/flags/${flagId}/status`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: 'resolved', instructorId })
+        }).then(response => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return response.json();
+        })
+    ));
+
+    const succeeded = results.filter(result => result.status === 'fulfilled').length;
+    const failed = results.length - succeeded;
+
+    flagIds.forEach(flagId => selectedFlagIds.delete(flagId));
+
+    if (failed === 0) {
+        showSuccessMessage(`${succeeded} flag${succeeded === 1 ? '' : 's'} approved.`);
+    } else if (succeeded === 0) {
+        showErrorMessage('Failed to approve the selected flags. Please try again.');
+    } else {
+        showErrorMessage(`${succeeded} approved, ${failed} failed. Please retry the failed ones.`);
+    }
+
+    loadFlagStats();
+    await loadFlaggedContent();
+
+    // The list just re-rendered (new checkboxes, new button instances), so
+    // the DOM node that had focus before this started is gone and focus
+    // silently drops to <body>. Send it somewhere deliberate.
+    const selectAllAfterRefresh = document.getElementById('batch-select-all-flags');
+    if (selectAllAfterRefresh) selectAllAfterRefresh.focus();
 }
 
 /**
@@ -832,11 +1021,15 @@ function createFlagElement(flag) {
     // Format timestamp
     const timestamp = formatTimestamp(flag.createdAt);
     
-    // Display texts
-    const flagReasonDisplay = getFlagReasonDisplay(flag.flagReason);
-    const botModeDisplay = getBotModeDisplay(flag.botMode);
-    const statusDisplayText = getStatusDisplayText(flag.flagStatus);
-    const statusClass = flag.flagStatus || 'pending';
+    // Display texts. A stored flag's reason, mode, status and priority are
+    // escaped like its other fields, and reduced to a plain word where they
+    // become a class name.
+    const flagReasonDisplay = escapeHtml(getFlagReasonDisplay(flag.flagReason));
+    const botModeDisplay = escapeHtml(getBotModeDisplay(flag.botMode));
+    const statusDisplayText = escapeHtml(getStatusDisplayText(flag.flagStatus));
+    const statusClass = toClassName(flag.flagStatus || 'pending');
+    const reasonClass = toClassName(flag.flagReason);
+    const priority = toClassName(flag.priority || 'medium');
     
     // Question content
     const questionContent = flag.questionContent || {};
@@ -854,12 +1047,25 @@ function createFlagElement(flag) {
     const concernTitle = flag.reporterRole === 'instructor' ? "Instructor's Concern" : "Student's Concern";
     const breadcrumbsHtml = createSourceBreadcrumbsHtml(flag);
     
+    // Batch resolve (#692): only pending flags get Approve/Dismiss buttons
+    // (see createActionButtons), so only those should be selectable for a
+    // batch approve - otherwise Select all → Approve Selected would send
+    // "resolved" for flags that are already dismissed/resolved.
+    const selectCheckboxHtml = flag.flagStatus === 'pending' ? `
+                <label class="flag-select-label">
+                    <input type="checkbox" class="flag-select-checkbox" data-select-flag-id="${flag.flagId}"
+                           ${selectedFlagIds.has(flag.flagId) ? 'checked' : ''}
+                           onchange="toggleFlagSelection('${flag.flagId}', this.checked)">
+                    <span class="visually-hidden">Select flag from ${escapeHtml(reporterName)}, ${timestamp}, for a batch action</span>
+                </label>` : '';
+
     // Header Section
     let headerHtml = `
         <div class="flag-card-header">
             <div class="flag-header-left">
-                <span class="flag-type-badge ${flag.flagReason}">${flagReasonDisplay}</span>
-                <span class="flag-priority-badge ${flag.priority || 'medium'}">priority: ${flag.priority || 'medium'}</span>
+                ${selectCheckboxHtml}
+                <span class="flag-type-badge ${reasonClass}">${flagReasonDisplay}</span>
+                <span class="flag-priority-badge ${priority}">priority: ${priority}</span>
             </div>
             <div class="flag-meta-info">
                 <span class="flag-student">
@@ -892,12 +1098,42 @@ function createFlagElement(flag) {
         </div>
     `;
     
-    // 2. Student Concern
+    // 2. Student Concern - editable (#756): an instructor can correct a flag
+    // that was submitted incorrectly (e.g. wrong reason/category) instead of
+    // only being able to resolve/dismiss it as-is. Every card's edit button
+    // would otherwise share the same accessible name ("Edit this flag's
+    // reason and description"), so the hidden text folds in the same
+    // reporter/timestamp context the batch checkbox uses to disambiguate.
+    const editedNoticeHtml = flag.editedAt
+        ? `<p class="form-description">Edited by ${escapeHtml(flag.editedBy || 'an instructor')} • ${escapeHtml(formatTimestamp(flag.editedAt))}</p>`
+        : '';
     bodyHtml += `
         <div class="flag-section note-section">
-            <h4 class="flag-section-title">${concernTitle}</h4>
-            <div class="flag-note">
+            <div class="flag-section-header-row">
+                <h4 class="flag-section-title">${concernTitle}</h4>
+                <button type="button" class="edit-flag-btn" id="edit-flag-btn-${flag.flagId}"
+                        onclick="showEditFlagForm('${flag.flagId}')"
+                        title="Edit flag reason and description">${Icons.pencil}<span class="visually-hidden">Edit this flag's reason and description (flag from ${escapeHtml(reporterName)}, ${timestamp})</span></button>
+            </div>
+            <div class="flag-note" id="flag-note-display-${flag.flagId}">
                 ${escapeHtml(flag.flagDescription)}
+            </div>
+            ${editedNoticeHtml}
+            <div class="edit-flag-form" id="edit-flag-form-${flag.flagId}" style="display: none;">
+                <div class="form-group">
+                    <label for="edit-flag-reason-${flag.flagId}">Reason:</label>
+                    <select id="edit-flag-reason-${flag.flagId}" class="edit-flag-reason-select">
+                        ${getFlagReasonOptionsHtml(flag.flagReason)}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="edit-flag-description-${flag.flagId}">Description:</label>
+                    <textarea id="edit-flag-description-${flag.flagId}" class="message-textarea" rows="3" maxlength="2000" required>${escapeHtml(flag.flagDescription)}</textarea>
+                </div>
+                <div class="form-actions-row">
+                    <button type="button" class="action-btn save-flag-edit-btn" onclick="saveFlagEdit('${flag.flagId}')">Save</button>
+                    <button type="button" class="action-btn cancel-btn" onclick="hideEditFlagForm('${flag.flagId}')">Cancel</button>
+                </div>
             </div>
         </div>
     `;
@@ -1001,7 +1237,10 @@ function createActionButtons(flag) {
             <button class="action-btn dismiss-btn" onclick="handleFlagAction('${flag.flagId}', 'rejected')">
                 Dismiss
             </button>
-            
+            <button class="action-btn dismiss-with-note-btn" onclick="showDismissForm('${flag.flagId}')">
+                Dismiss with note
+            </button>
+
             <div id="approval-form-${flag.flagId}" class="approval-form" style="display: none;">
                 <div class="form-header">
                     <h4>Send Follow-up to ${reporterLabel}</h4>
@@ -1009,6 +1248,7 @@ function createActionButtons(flag) {
                 </div>
                 <div class="form-group">
                     <label for="message-content-${flag.flagId}">Message:</label>
+                    ${renderCannedResponseChips(`message-content-${flag.flagId}`)}
                     <textarea id="message-content-${flag.flagId}" class="message-textarea" rows="4">${escapeHtml(defaultMessage)}</textarea>
                 </div>
                 <div class="form-actions-row">
@@ -1022,11 +1262,31 @@ function createActionButtons(flag) {
                 <input type="hidden" id="flag-recipient-role-${flag.flagId}" value="${reporterRole}">
                 <input type="hidden" id="student-email-${flag.flagId}" value="student.${flag.studentId}@university.edu">
             </div>
+
+            <div id="dismiss-form-${flag.flagId}" class="approval-form" style="display: none;">
+                <div class="form-header">
+                    <h4>Dismiss Flag</h4>
+                    <p class="form-description">Optionally add a note explaining why. If you add one, the ${reporterRole} will see it on their flagged item.</p>
+                </div>
+                <div class="form-group">
+                    <label for="dismiss-note-${flag.flagId}">Note (optional):</label>
+                    ${renderCannedResponseChips(`dismiss-note-${flag.flagId}`)}
+                    <textarea id="dismiss-note-${flag.flagId}" class="message-textarea" rows="3"></textarea>
+                </div>
+                <div class="form-actions-row">
+                    <button class="action-btn send-dismiss-btn" onclick="sendDismissal('${flag.flagId}')">
+                        Confirm Dismiss
+                    </button>
+                    <button class="action-btn cancel-btn" onclick="hideDismissForm('${flag.flagId}')">
+                        Cancel
+                    </button>
+                </div>
+            </div>
         `;
     } else {
         return `
              <div class="action-status-msg">
-                Item is <strong>${flag.flagStatus}</strong>.
+                Item is <strong>${escapeHtml(flag.flagStatus)}</strong>.
             </div>
             <!-- Future: View Details or Re-open buttons could go here -->
         `;
@@ -1041,14 +1301,16 @@ function showApprovalForm(flagId) {
     const approvalForm = document.getElementById(`approval-form-${flagId}`);
     const approveButton = document.querySelector(`[data-flag-id="${flagId}"] .approve-btn`);
     const dismissButton = document.querySelector(`[data-flag-id="${flagId}"] .dismiss-btn`);
-    
+    const dismissWithNoteButton = document.querySelector(`[data-flag-id="${flagId}"] .dismiss-with-note-btn`);
+
     if (approvalForm) {
         approvalForm.style.display = 'block';
         approvalForm.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        
+
         // Hide the action buttons while form is open
         if (approveButton) approveButton.style.display = 'none';
         if (dismissButton) dismissButton.style.display = 'none';
+        if (dismissWithNoteButton) dismissWithNoteButton.style.display = 'none';
     }
 }
 
@@ -1060,13 +1322,303 @@ function hideApprovalForm(flagId) {
     const approvalForm = document.getElementById(`approval-form-${flagId}`);
     const approveButton = document.querySelector(`[data-flag-id="${flagId}"] .approve-btn`);
     const dismissButton = document.querySelector(`[data-flag-id="${flagId}"] .dismiss-btn`);
-    
+    const dismissWithNoteButton = document.querySelector(`[data-flag-id="${flagId}"] .dismiss-with-note-btn`);
+
     if (approvalForm) {
         approvalForm.style.display = 'none';
-        
+
         // Show the action buttons again
         if (approveButton) approveButton.style.display = 'inline-block';
         if (dismissButton) dismissButton.style.display = 'inline-block';
+        if (dismissWithNoteButton) dismissWithNoteButton.style.display = 'inline-block';
+    }
+}
+
+/**
+ * Show the dismiss form for a specific flag (#694: optional note + canned responses)
+ * @param {string} flagId - The flag ID
+ */
+function showDismissForm(flagId) {
+    const dismissForm = document.getElementById(`dismiss-form-${flagId}`);
+    const approveButton = document.querySelector(`[data-flag-id="${flagId}"] .approve-btn`);
+    const dismissButton = document.querySelector(`[data-flag-id="${flagId}"] .dismiss-btn`);
+    const dismissWithNoteButton = document.querySelector(`[data-flag-id="${flagId}"] .dismiss-with-note-btn`);
+
+    if (dismissForm) {
+        dismissForm.style.display = 'block';
+        dismissForm.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        if (approveButton) approveButton.style.display = 'none';
+        if (dismissButton) dismissButton.style.display = 'none';
+        if (dismissWithNoteButton) dismissWithNoteButton.style.display = 'none';
+    }
+}
+
+/**
+ * Hide the dismiss form for a specific flag
+ * @param {string} flagId - The flag ID
+ */
+function hideDismissForm(flagId) {
+    const dismissForm = document.getElementById(`dismiss-form-${flagId}`);
+    const approveButton = document.querySelector(`[data-flag-id="${flagId}"] .approve-btn`);
+    const dismissButton = document.querySelector(`[data-flag-id="${flagId}"] .dismiss-btn`);
+    const dismissWithNoteButton = document.querySelector(`[data-flag-id="${flagId}"] .dismiss-with-note-btn`);
+
+    if (dismissForm) {
+        dismissForm.style.display = 'none';
+        if (dismissWithNoteButton) dismissWithNoteButton.style.display = 'inline-block';
+
+        if (approveButton) approveButton.style.display = 'inline-block';
+        if (dismissButton) dismissButton.style.display = 'inline-block';
+    }
+}
+
+/**
+ * Show the edit form for a flag's own reason/description (#756), e.g. to fix
+ * a flag that was submitted with the wrong category.
+ * @param {string} flagId - The flag ID
+ */
+function showEditFlagForm(flagId) {
+    const display = document.getElementById(`flag-note-display-${flagId}`);
+    const form = document.getElementById(`edit-flag-form-${flagId}`);
+    const editBtn = document.getElementById(`edit-flag-btn-${flagId}`);
+    const reasonSelect = document.getElementById(`edit-flag-reason-${flagId}`);
+
+    if (display) display.style.display = 'none';
+    if (editBtn) editBtn.style.display = 'none';
+    if (form) form.style.display = 'block';
+    // The edit button that had focus is now hidden - send focus into the
+    // form instead of letting it silently drop to <body>.
+    if (reasonSelect) reasonSelect.focus();
+}
+
+/**
+ * Hide the edit form, discarding any unsaved changes by resetting the
+ * fields back to the flag's current values.
+ * @param {string} flagId - The flag ID
+ */
+function hideEditFlagForm(flagId) {
+    const display = document.getElementById(`flag-note-display-${flagId}`);
+    const form = document.getElementById(`edit-flag-form-${flagId}`);
+    const editBtn = document.getElementById(`edit-flag-btn-${flagId}`);
+    const reasonSelect = document.getElementById(`edit-flag-reason-${flagId}`);
+    const descriptionTextarea = document.getElementById(`edit-flag-description-${flagId}`);
+
+    const flag = appState.flags.find(f => f.flagId === flagId);
+    if (flag) {
+        if (reasonSelect) reasonSelect.value = flag.flagReason;
+        if (descriptionTextarea) descriptionTextarea.value = flag.flagDescription || '';
+    }
+
+    if (form) form.style.display = 'none';
+    if (display) display.style.display = 'block';
+    if (editBtn) {
+        editBtn.style.display = 'inline-flex';
+        // The form (which had focus) is now hidden - return focus to the
+        // button that opened it instead of letting it drop to <body>.
+        editBtn.focus();
+    }
+}
+
+/**
+ * Save edits to a flag's reason/description (#756).
+ * @param {string} flagId - The flag ID
+ */
+async function saveFlagEdit(flagId) {
+    const saveButton = document.querySelector(`#edit-flag-form-${flagId} .save-flag-edit-btn`);
+    const cancelButton = document.querySelector(`#edit-flag-form-${flagId} .cancel-btn`);
+    try {
+        const reasonSelect = document.getElementById(`edit-flag-reason-${flagId}`);
+        const descriptionTextarea = document.getElementById(`edit-flag-description-${flagId}`);
+        const flagReason = reasonSelect ? reasonSelect.value : undefined;
+        const flagDescription = descriptionTextarea ? descriptionTextarea.value.trim() : undefined;
+
+        // The server rejects an empty description - say so here, next to
+        // the field, instead of sending it and showing a generic failure.
+        if (descriptionTextarea && !flagDescription) {
+            showErrorMessage('Please enter a description before saving.');
+            descriptionTextarea.focus();
+            return;
+        }
+
+        // Nothing changed: close the form without a request, so the flag
+        // isn't marked "Edited by ..." (which the student also sees) for an
+        // edit that didn't happen.
+        const currentFlag = appState.flags.find(flag => flag.flagId === flagId);
+        if (currentFlag
+            && flagReason === currentFlag.flagReason
+            && flagDescription === (currentFlag.flagDescription || '').trim()) {
+            hideEditFlagForm(flagId);
+            return;
+        }
+
+        // aria-busy, not disabled - disabling the focused Save button drops
+        // focus to the page immediately, and if the request fails,
+        // re-enabling it afterward doesn't bring focus back.
+        if (saveButton) {
+            if (saveButton.getAttribute('aria-busy') === 'true') return;
+            saveButton.setAttribute('aria-busy', 'true');
+            saveButton.textContent = 'Saving...';
+        }
+        if (cancelButton) cancelButton.setAttribute('aria-busy', 'true');
+
+        // Where this card sits in the list now, in case the edit moves it
+        // out of the current filter (see the focus handling below).
+        const indexBeforeSave = appState.filteredFlags.findIndex(flag => flag.flagId === flagId);
+
+        const response = await fetch(`/api/flags/${flagId}/details`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ flagReason, flagDescription })
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const result = await response.json();
+        if (!result.success) {
+            throw new Error(result.message || 'Failed to update flag');
+        }
+
+        const flagIndex = appState.flags.findIndex(flag => flag.flagId === flagId);
+        if (flagIndex !== -1) {
+            appState.flags[flagIndex].flagReason = flagReason;
+            appState.flags[flagIndex].flagDescription = flagDescription;
+            appState.flags[flagIndex].editedAt = result.data?.editedAt || new Date().toISOString();
+            appState.flags[flagIndex].editedBy = result.data?.editedBy;
+        }
+
+        applyFilters();
+        renderFlaggedContent();
+        // renderFlaggedContent() rebuilt this card from scratch, so the
+        // button that had focus is gone - send focus to its replacement
+        // instead of letting it drop to <body>.
+        const editButton = document.getElementById(`edit-flag-btn-${flagId}`);
+        if (editButton) {
+            showSuccessMessage('Flag updated successfully');
+            editButton.focus();
+        } else {
+            // A "Filter by reason" filter is on and the new reason no longer
+            // matches it, so the card left the list. Say so, and move focus
+            // to the edit button of the card that took its place (or the
+            // last card), or to the "no flagged content" message when the
+            // list is now empty.
+            showSuccessMessage('Flag updated. It no longer matches the current filter.');
+            focusAfterFlagLeftList(indexBeforeSave);
+        }
+    } catch (error) {
+        console.error('Error updating flag:', error);
+        showErrorMessage('Failed to update flag. Please try again.');
+        if (saveButton) {
+            saveButton.removeAttribute('aria-busy');
+            saveButton.textContent = 'Save';
+        }
+        if (cancelButton) cancelButton.removeAttribute('aria-busy');
+    }
+}
+
+/**
+ * Move focus somewhere deliberate after a card has left the list (e.g. its
+ * reason was edited while a reason filter is on): the edit button of the
+ * card now at that position, else the last card's, else the empty-list
+ * message.
+ * @param {number} previousIndex - The card's index in the list before it left
+ */
+function focusAfterFlagLeftList(previousIndex) {
+    const remaining = appState.filteredFlags;
+    if (remaining.length > 0) {
+        const index = Math.min(Math.max(previousIndex, 0), remaining.length - 1);
+        document.getElementById(`edit-flag-btn-${remaining[index].flagId}`)?.focus();
+        return;
+    }
+    document.querySelector('#empty-state p')?.focus();
+}
+
+/**
+ * Confirm dismissal, with an optional note (#694). A non-empty note routes
+ * through the same /response endpoint the approve flow uses, so the note is
+ * stored and shown to the reporter the same way an approval reply is. An
+ * empty note instead uses the plain /status endpoint (the same one the
+ * one-click Dismiss button uses) - /response 400s when response is empty,
+ * since that endpoint's contract is "set a response", not "maybe set one".
+ * @param {string} flagId - The flag ID
+ */
+async function sendDismissal(flagId) {
+    const sendButton = document.querySelector(`[data-flag-id="${flagId}"] .send-dismiss-btn`);
+    const cancelButton = document.querySelector(`#dismiss-form-${flagId} .cancel-btn`);
+    try {
+        const noteTextarea = document.getElementById(`dismiss-note-${flagId}`);
+        const note = noteTextarea ? noteTextarea.value.trim() : '';
+
+        if (sendButton) {
+            sendButton.textContent = 'Dismissing...';
+            sendButton.disabled = true;
+        }
+        if (cancelButton) cancelButton.disabled = true;
+
+        const instructorId = getCurrentInstructorId();
+        if (!instructorId) {
+            console.error('No instructor ID found. User not authenticated.');
+            return;
+        }
+        const currentUser = getCurrentUser();
+        const instructorName = currentUser ? (currentUser.displayName || currentUser.username) : 'Instructor';
+
+        const response = note
+            ? await fetch(`/api/flags/${flagId}/response`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    response: note,
+                    instructorId,
+                    instructorName,
+                    flagStatus: 'dismissed'
+                })
+            })
+            : await fetch(`/api/flags/${flagId}/status`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    status: 'dismissed',
+                    instructorId
+                })
+            });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const result = await response.json();
+        if (!result.success) {
+            throw new Error(result.message || 'Failed to dismiss flag');
+        }
+
+        const flagIndex = appState.flags.findIndex(flag => flag.flagId === flagId);
+        if (flagIndex !== -1) {
+            appState.flags[flagIndex].flagStatus = 'dismissed';
+            if (note) {
+                appState.flags[flagIndex].instructorResponse = note;
+                appState.flags[flagIndex].instructorId = instructorId;
+                appState.flags[flagIndex].instructorName = instructorName;
+            }
+            appState.flags[flagIndex].updatedAt = new Date().toISOString();
+        }
+
+        hideDismissForm(flagId);
+        applyFilters();
+        renderFlaggedContent();
+        loadFlagStats();
+        showSuccessMessage('Flag dismissed successfully');
+    } catch (error) {
+        console.error('Error dismissing flag:', error);
+        showErrorMessage('Failed to dismiss flag. Please try again.');
+
+        if (sendButton) {
+            sendButton.textContent = 'Confirm Dismiss';
+            sendButton.disabled = false;
+        }
+        if (cancelButton) cancelButton.disabled = false;
     }
 }
 
@@ -1094,9 +1646,12 @@ async function sendApprovalMessage(flagId) {
         }
         
         // Disable form while processing
-        const sendButton = document.querySelector(`[data-flag-id="${flagId}"] .send-approve-btn`);
-        const cancelButton = document.querySelector(`[data-flag-id="${flagId}"] .cancel-btn`);
-        
+        // Scoped to this flag's approval form (#756 follow-up): a bare
+        // card-level selector is ambiguous now that the edit-flag form (which
+        // renders earlier in the card) also has a .cancel-btn.
+        const sendButton = document.querySelector(`#approval-form-${flagId} .send-approve-btn`);
+        const cancelButton = document.querySelector(`#approval-form-${flagId} .cancel-btn`);
+
         if (sendButton) {
             sendButton.textContent = 'Sending...';
             sendButton.disabled = true;
@@ -1166,10 +1721,10 @@ async function sendApprovalMessage(flagId) {
         console.error('Error sending approval message:', error);
         showErrorMessage('Failed to send message. Please try again.');
         
-        // Re-enable form
-        const sendButton = document.querySelector(`[data-flag-id="${flagId}"] .send-approve-btn`);
-        const cancelButton = document.querySelector(`[data-flag-id="${flagId}"] .cancel-btn`);
-        
+        // Re-enable form (scoped to this flag's approval form - see note above)
+        const sendButton = document.querySelector(`#approval-form-${flagId} .send-approve-btn`);
+        const cancelButton = document.querySelector(`#approval-form-${flagId} .cancel-btn`);
+
         if (sendButton) {
             sendButton.textContent = 'Send & Approve';
             sendButton.disabled = false;
@@ -1390,18 +1945,30 @@ function formatTimestamp(timestamp) {
  * @param {string} flagReason - The flag reason
  * @returns {string} Display text for the flag reason
  */
+const FLAG_REASON_LABELS = {
+    'incorrect': 'Incorrect',
+    'inappropriate': 'Inappropriate',
+    'unclear': 'Unclear',
+    'confusing': 'Confusing',
+    'typo': 'Typo/Error',
+    'offensive': 'Offensive',
+    'irrelevant': 'Irrelevant'
+};
+
 function getFlagReasonDisplay(flagReason) {
-    const reasonMap = {
-        'incorrect': 'Incorrect',
-        'inappropriate': 'Inappropriate',
-        'unclear': 'Unclear',
-        'confusing': 'Confusing',
-        'typo': 'Typo/Error',
-        'offensive': 'Offensive',
-        'irrelevant': 'Irrelevant'
-    };
-    
-    return reasonMap[flagReason] || flagReason;
+    return FLAG_REASON_LABELS[flagReason] || flagReason;
+}
+
+/**
+ * <option> list for the edit-flag reason <select> (#756), matching the
+ * server's FLAG_REASONS/isValidFlagReason in src/models/FlaggedQuestion.js.
+ * @param {string} currentReason - The flag's current flagReason
+ * @returns {string} HTML for the <option> elements
+ */
+function getFlagReasonOptionsHtml(currentReason) {
+    return Object.entries(FLAG_REASON_LABELS)
+        .map(([value, label]) => `<option value="${value}" ${value === currentReason ? 'selected' : ''}>${escapeHtml(label)}</option>`)
+        .join('');
 }
 
 /**
@@ -1449,6 +2016,17 @@ function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
+}
+
+/**
+ * A stored value as one plain class name: lowercase letters, digits, "-" and
+ * "_" only. The known values ("incorrect", "high", "pending") pass unchanged.
+ * escapeHtml leaves quotes alone, so it isn't enough inside an attribute.
+ * @param {*} value
+ * @returns {string}
+ */
+function toClassName(value) {
+    return String(value ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
 }
 
 /**
@@ -1514,13 +2092,12 @@ function showSuccessMessage(message) {
 }
 
 /**
- * Show error message (simple implementation)
+ * Show error message
  * @param {string} message - Error message
  */
 function showErrorMessage(message) {
-    // TODO: Implement proper toast notification system
     console.error('Error:', message);
-    alert(message); // Temporary simple alert
+    showNotification(message, 'error');
 }
 
 
@@ -1791,6 +2368,233 @@ function renderMHFlags() {
     mhState.filteredFlags.forEach(flag => {
         const card = createMHFlagCard(flag);
         list.appendChild(card);
+    });
+}
+
+/**
+ * Load the flashcard "review again" stats section. This is a
+ * course-wide aggregate (counts only, no student identity), so it
+ * doesn't need the anonymize-students check that per-student views
+ * (like Student Hub) use.
+ */
+async function loadReviewAgainStats() {
+    const section = document.getElementById('review-again-section');
+    const loading = document.getElementById('ra-loading');
+    const empty = document.getElementById('ra-empty');
+    const list = document.getElementById('ra-list');
+    const totalBadge = document.getElementById('ra-total-count');
+
+    // Flashcard deck management (and this stats view) is instructor-only
+    // server-side (requireInstructorCourse in flashcards.js) - no TA
+    // permission grants access, unlike the rest of this page.
+    if (typeof isTA === 'function' && isTA()) {
+        if (section) section.style.display = 'none';
+        return;
+    }
+    if (section) section.style.display = '';
+
+    if (loading) loading.style.display = 'block';
+    if (empty) empty.style.display = 'none';
+    if (list) list.innerHTML = '';
+
+    try {
+        const courseId = await getCurrentCourseId();
+        if (!courseId) return;
+
+        const response = await fetch(`/api/flashcards/instructor/review-again-stats?courseId=${courseId}`);
+        const result = await response.json();
+
+        if (result.success) {
+            reviewAgainStats = result.data || [];
+            if (totalBadge) totalBadge.textContent = reviewAgainStats.length;
+            renderReviewAgainStats(reviewAgainStats);
+        }
+    } catch (error) {
+        console.error('Error loading review-again stats:', error);
+    } finally {
+        if (loading) loading.style.display = 'none';
+    }
+}
+
+/**
+ * Same citation format as the student flashcards page
+ * (public/student/scripts/flashcards.js's sourceLabel), so a card looks
+ * the same whether a student or an instructor is looking at it.
+ */
+function formatCardSourceLabel(source) {
+    if (!source) return 'Instructor-created card';
+    if (source.slideNumber) return `${source.fileName || 'Course material'}, slide ${source.slideNumber}`;
+    if (source.pageNumber) return `${source.fileName || 'Course material'}, page ${source.pageNumber}`;
+    return `${source.fileName || 'Course material'}${Number.isInteger(source.chunkIndex) ? `, section ${source.chunkIndex + 1}` : ''}`;
+}
+
+function renderReviewAgainStats(stats) {
+    const list = document.getElementById('ra-list');
+    const empty = document.getElementById('ra-empty');
+    if (!list) return;
+
+    list.innerHTML = '';
+
+    if (!stats.length) {
+        if (empty) empty.style.display = 'block';
+        return;
+    }
+    if (empty) empty.style.display = 'none';
+
+    stats.forEach((stat, index) => {
+        const card = document.createElement('div');
+        card.className = 'ra-card';
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', `View flashcard: ${stat.front}`);
+        card.dataset.raIndex = String(index);
+        card.innerHTML = `
+            <div class="ra-card-main">
+                <p class="ra-card-front">${escapeHtml(stat.front)}</p>
+                <p class="ra-card-source">${escapeHtml(stat.lectureName || '')} — ${escapeHtml(formatCardSourceLabel(stat.source))}</p>
+            </div>
+            <div class="ra-card-counts">
+                <span class="ra-card-student-count">${stat.studentCount} student${stat.studentCount === 1 ? '' : 's'}</span>
+                <span class="ra-card-again-count">${stat.totalAgainCount} "again" presses</span>
+            </div>
+        `;
+        card.addEventListener('click', () => openReviewAgainCardModal(index));
+        card.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                openReviewAgainCardModal(index);
+            }
+        });
+        list.appendChild(card);
+    });
+}
+
+// Stats currently backing the Review Again list/modal, so the modal can look
+// up a card's full data (deckId, cardId, source) by the index stashed on its
+// row - re-set every time loadReviewAgainStats() refreshes the list.
+let reviewAgainStats = [];
+let reviewAgainModalCardIndex = null;
+
+/**
+ * Render a card side's live preview exactly like the Course Upload editor
+ * does, so a card looks the same in both places.
+ */
+function renderReviewAgainCardPreview(side) {
+    const input = document.getElementById(`ra-card-modal-${side}`);
+    const preview = document.getElementById(`ra-card-modal-${side}-preview`);
+    if (!input || !preview) return;
+    if (typeof RichText === 'undefined') {
+        preview.textContent = input.value || '';
+        return;
+    }
+    RichText.render(preview, input.value || '');
+}
+
+function setReviewAgainModalEditing(isEditing) {
+    const front = document.getElementById('ra-card-modal-front');
+    const back = document.getElementById('ra-card-modal-back');
+    const editBtn = document.getElementById('ra-card-modal-edit-btn');
+    const saveBtn = document.getElementById('ra-card-modal-save-btn');
+    const cancelBtn = document.getElementById('ra-card-modal-cancel-btn');
+    if (front) front.readOnly = !isEditing;
+    if (back) back.readOnly = !isEditing;
+    if (editBtn) editBtn.style.display = isEditing ? 'none' : '';
+    if (saveBtn) saveBtn.style.display = isEditing ? '' : 'none';
+    if (cancelBtn) cancelBtn.style.display = isEditing ? '' : 'none';
+}
+
+function openReviewAgainCardModal(index) {
+    const stat = reviewAgainStats[index];
+    const modal = document.getElementById('ra-card-modal');
+    if (!stat || !modal) return;
+
+    reviewAgainModalCardIndex = index;
+
+    document.getElementById('ra-card-modal-title').textContent = stat.lectureName || 'Flashcard';
+    document.getElementById('ra-card-modal-source').textContent = formatCardSourceLabel(stat.source);
+    document.getElementById('ra-card-modal-counts').textContent =
+        `${stat.studentCount} student${stat.studentCount === 1 ? '' : 's'} · ${stat.totalAgainCount} "again" presses`;
+
+    const front = document.getElementById('ra-card-modal-front');
+    const back = document.getElementById('ra-card-modal-back');
+    if (front) front.value = stat.front;
+    if (back) back.value = stat.back;
+    renderReviewAgainCardPreview('front');
+    renderReviewAgainCardPreview('back');
+    setReviewAgainModalEditing(false);
+
+    modal.classList.add('show');
+}
+
+function closeReviewAgainCardModal() {
+    const modal = document.getElementById('ra-card-modal');
+    if (modal) modal.classList.remove('show');
+    reviewAgainModalCardIndex = null;
+}
+
+async function saveReviewAgainCardEdit() {
+    const stat = reviewAgainStats[reviewAgainModalCardIndex];
+    const saveBtn = document.getElementById('ra-card-modal-save-btn');
+    if (!stat || !saveBtn) return;
+
+    const front = document.getElementById('ra-card-modal-front')?.value.trim();
+    const back = document.getElementById('ra-card-modal-back')?.value.trim();
+    if (!front || !back) {
+        showErrorMessage('A flashcard needs both a front and a back.');
+        return;
+    }
+
+    const originalText = saveBtn.textContent;
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving...';
+
+    try {
+        const response = await fetch(`/api/flashcards/instructor/${stat.deckId}/cards/${stat.cardId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ front, back })
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.message || 'Unable to save flashcard');
+
+        stat.front = front;
+        stat.back = back;
+        setReviewAgainModalEditing(false);
+        renderReviewAgainStats(reviewAgainStats);
+        showSuccessMessage('Flashcard updated.');
+    } catch (error) {
+        console.error('Error saving flashcard edit:', error);
+        showErrorMessage(error.message || 'Unable to save flashcard');
+    } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = originalText;
+    }
+}
+
+function initReviewAgainModal() {
+    const modal = document.getElementById('ra-card-modal');
+    if (!modal) return;
+
+    modal.addEventListener('click', (event) => {
+        if (event.target === modal) closeReviewAgainCardModal();
+    });
+    document.getElementById('ra-card-modal-close')?.addEventListener('click', closeReviewAgainCardModal);
+    document.getElementById('ra-card-modal-edit-btn')?.addEventListener('click', () => setReviewAgainModalEditing(true));
+    document.getElementById('ra-card-modal-save-btn')?.addEventListener('click', saveReviewAgainCardEdit);
+    document.getElementById('ra-card-modal-cancel-btn')?.addEventListener('click', () => {
+        const stat = reviewAgainStats[reviewAgainModalCardIndex];
+        if (stat) {
+            document.getElementById('ra-card-modal-front').value = stat.front;
+            document.getElementById('ra-card-modal-back').value = stat.back;
+            renderReviewAgainCardPreview('front');
+            renderReviewAgainCardPreview('back');
+        }
+        setReviewAgainModalEditing(false);
+    });
+    document.getElementById('ra-card-modal-front')?.addEventListener('input', () => renderReviewAgainCardPreview('front'));
+    document.getElementById('ra-card-modal-back')?.addEventListener('input', () => renderReviewAgainCardPreview('back'));
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && modal.classList.contains('show')) closeReviewAgainCardModal();
     });
 }
 

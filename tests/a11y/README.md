@@ -107,6 +107,19 @@ Student (`storageStatePath('student')`):
 - [x] ~~chat-limit info modal~~ on `/student` - `scanned-failing`, muted-text contrast; built via `window.showChatLimitModal()`
 - [ ] chat-survey popup - `blocked`; IIFE-private behind `maybeShowChatSurvey`, needs seeded survey settings + message threshold (e2e candidate)
 
+### Stateful checks (beyond axe)
+
+Page-level scans only see a page as it first loads. `issue-724-course-upload.a11y.spec.js`
+drives `/instructor/documents` into each of its states (units expanded, dialogs
+open, toasts showing, a control just activated) and checks them with the generic
+rules in `tests/a11y/toolkit/` as well as axe. It has one test per finding in
+ubc/tlef-biocbot#724, plus a sweep that fails on any `fail`-tier toolkit finding
+or blocking axe violation in any state.
+
+- [x] ~~/instructor/documents (9 states)~~ - `scanned-pass`
+
+See `tests/a11y/toolkit/README.md` for how to run it against a nodemon dev server.
+
 ### Route Aliases / Redirects
 
 These are viewable or navigable URLs, but they should usually be covered through
@@ -187,6 +200,27 @@ Run one route/test by title:
 ```sh
 npx playwright test --config=playwright.a11y.config.js -g "/student/quiz"
 ```
+
+### Page audits (not part of `npm run test:a11y` or CI)
+
+The `audit-*.a11y.spec.js` files audit the pages other than Course Upload. Each
+one drives a page through its states (loaded, empty, dialogs open, after an
+action), runs the toolkit rules and axe-core in every state, and checks focus
+after activation, disclosure state, status messages and dialog behaviour. They
+record what they find and never fail on a finding. A state they could not reach
+is recorded as `notCovered` rather than skipped silently.
+
+They take about 13 minutes, so the default run leaves them out. Run them with:
+
+```sh
+npm run test:a11y:audit
+```
+
+Output goes to `a11y-results/other-pages/` (gitignored): `raw/<page>.json` per
+page and a screenshot of every state in `screens/`. The specs seed their own
+data under the `BIOC-A11Y-AUD` / `a11y_aud` prefix and remove it afterwards. Run
+them against a local or CI database, not a shared one: they briefly make the test
+instructor a system admin and change Super Chat settings, then put both back.
 
 ## Spec Pattern
 

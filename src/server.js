@@ -2,15 +2,20 @@ require('dotenv').config();
 const express = require('express');
 const path = require('path');
 const session = require('express-session');
-const MongoStore = require('connect-mongo');
+// connect-mongo 6 is a dual ESM/CJS build: from CommonJS, MongoStore is a named
+// export rather than the module itself.
+const { MongoStore } = require('connect-mongo');
 const cors = require('cors');
 
 const { MongoClient } = require('mongodb');
 const { ensureCourseCodes } = require('./models/Course');
+const { stripEnrollmentIdentity } = require('./services/academicRosterSync');
 const { ensureSuperchatsFromLegacy } = require('./models/Superchat');
 const { ensureIndexes: ensureMessageFeedbackIndexes } = require('./models/MessageFeedback');
 const { ensureIndexes: ensureChatSurveyResponseIndexes } = require('./models/ChatSurveyResponse');
 const { ensureIndexes: ensureFlashcardIndexes } = require('./models/FlashcardDeck');
+const { ensureIndexes: ensureTopicDashboardTimeIndexes } = require('./models/TopicDashboardTime');
+const { ensureIndexes: ensureChatSessionStartIndexes } = require('./models/ChatSessionStart');
 const { ensureIndexes: ensureProviderMigrationIndexes } = require('./services/providerMigrationService');
 const { resumePendingMigrations } = require('./services/providerMigrationRunner');
 const { backfillExistingScopes } = require('./services/scopeModelSettings');
@@ -44,7 +49,14 @@ const exportChangeLogRoutes = require('./routes/exportChangeLog');
 const providerMigrationsRoutes = require('./routes/providerMigrations');
 const academicSyncRoutes = require('./routes/academicSync');
 const studentPseudonymRoutes = require('./routes/studentPseudonyms');
+const topicDashboardTimeRoutes = require('./routes/topicDashboardTime');
 const previewRoutes = require('./routes/preview');
+const vendorRoutes = require('./routes/vendor');
+const { createEventReportRoute } = require('./routes/events');
+const { getEvents, serverName } = require('./services/events');
+const { startListeners } = require('./listeners');
+const { getGamification } = require('./services/gamification');
+const { createGamificationRoutes, createGamificationOffRoutes } = require('./routes/gamification');
 const { createHealthRouter } = require('./routes/health');
 const { createCanvasLmsRouter } = require('./routes/canvasLms');
 const { createLmsGradesRouter } = require('./routes/lmsGrades');
@@ -57,6 +69,7 @@ const { isAcademicApiEnabled } = require('./services/academicApi');
 const { createLmsIntegration, ensureLmsIndexes, getLmsDiagnostics } = require('./services/lmsIntegration');
 const createAuthMiddleware = require('./middleware/auth');
 const { crossSiteGuard, parseTrustProxy } = require('./middleware/crossSiteGuard');
+const { requirePlainRequestValues } = require('./middleware/plainRequestValues');
 const initializePassport = require('./config/passport');
 
 const app = express();
@@ -83,6 +96,7 @@ app.use(cors({
 app.use('/assets', express.static(path.join(__dirname, '../public/assets')));
 app.use('/styles', express.static(path.join(__dirname, '../public/styles')));
 app.use('/common', express.static(path.join(__dirname, '../public/common')));
+app.use('/vendor', vendorRoutes);
 
 
 // Shibboleth routes will be mounted after session and Passport are configured
@@ -154,14 +168,15 @@ function configureSession() {
 /**
  * Initialize Passport authentication
  * Must be called after session middleware is configured
+ * @param {Object} runtimeDb - The encrypted wrapper when field encryption is on
  * @returns {Promise<void>}
  */
-async function initializePassportAuth() {
+async function initializePassportAuth(runtimeDb) {
     try {
         console.log('🔐 Starting Passport initialization...');
 
         // Initialize Passport with database connection
-        passport = initializePassport(db);
+        passport = initializePassport(runtimeDb);
 
         // Initialize Passport middleware (must be after session middleware)
         app.use(passport.initialize());
@@ -180,13 +195,14 @@ async function initializePassportAuth() {
 
 /**
  * Initialize the authentication service
+ * @param {Object} runtimeDb - The encrypted wrapper when field encryption is on
  * @returns {Promise<void>}
  */
-async function initializeAuth() {
+async function initializeAuth(runtimeDb) {
     try {
         console.log('🔐 Starting authentication service initialization...');
-        authService = new AuthService(db);
-        authMiddleware = createAuthMiddleware(db);
+        authService = new AuthService(runtimeDb);
+        authMiddleware = createAuthMiddleware(runtimeDb);
 
         // Make auth service available to routes
         app.locals.authService = authService;
@@ -328,6 +344,9 @@ async function connectToMongoDB() {
 // Middleware for parsing request bodies
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// Request values reach MongoDB as values, never as operators
+// (src/middleware/plainRequestValues.js).
+app.use(requirePlainRequestValues);
 
 // Create a promise that will resolve to the MongoDB client
 // This allows us to configure session middleware early with MongoDB store
@@ -470,6 +489,12 @@ function setupProtectedRoutes() {
         res.sendFile(path.join(__dirname, '../public/student/flashcards.html'));
     });
 
+    // A student's badges and points (src/routes/gamification.js). Its nav link
+    // shows only where the course has gamification on.
+    app.get('/student/achievements', authMiddleware.requireStudentOrPreview, (req, res) => {
+        res.sendFile(path.join(__dirname, '../public/student/achievements.html'));
+    });
+
     // Student Super Course chat page
     // Super Course spans courses beyond the one being previewed, so it stays
     // outside the preview sandbox; the nav item is hidden in preview too.
@@ -554,6 +579,13 @@ function setupProtectedRoutes() {
         res.sendFile(path.join(__dirname, '../public/instructor/settings.html'));
     });
 
+    // A course's gamification switch and rules (src/routes/gamification.js).
+    // TAs see them read-only. Its nav link shows only while the server runs
+    // gamification.
+    app.get('/instructor/gamification', authMiddleware.requireInstructorOrTA, (req, res) => {
+        res.sendFile(path.join(__dirname, '../public/instructor/gamification.html'));
+    });
+
     app.get('/instructor/home', authMiddleware.requireInstructorOrTA, redirectTATo('/ta'), (req, res) => {
         res.sendFile(path.join(__dirname, '../public/instructor/home.html'));
     });
@@ -625,6 +657,7 @@ function setupAPIRoutes() {
     app.use('/api/provider-migrations', authMiddleware.requireAuth, authMiddleware.populateUser, providerMigrationsRoutes);
     app.use('/api/academic-sync', authMiddleware.requireAuth, authMiddleware.populateUser, authMiddleware.requireInstructor, academicSyncRoutes);
     app.use('/api/student-pseudonyms', authMiddleware.requireAuth, authMiddleware.populateUser, studentPseudonymRoutes);
+    app.use('/api/topic-dashboard-time', authMiddleware.requireAuth, authMiddleware.populateUser, topicDashboardTimeRoutes);
     app.get(
         '/api/lms/configuration',
         authMiddleware.requireAuth,
@@ -695,6 +728,32 @@ function setupAPIRoutes() {
     app.use('/api/flashcards', authMiddleware.requireAuth, authMiddleware.populateUser, authMiddleware.requireActiveCourseForNonInstructors, authMiddleware.requireStudentEnrolled, flashcardRoutes);
     app.use('/api/mental-health-flags', authMiddleware.requireAuth, authMiddleware.populateUser, authMiddleware.requireActiveCourseForNonInstructors, mentalHealthFlagsRoutes);
 
+    // Events the student page reports (a mode switch), behind student chat's
+    // guards. BiocBot's one publisher is made here, at startup.
+    console.log(getEvents()
+        ? `📣 Events are on (pub/sub toolkit installed), from server "${serverName()}"`
+        : 'ℹ️ Events are off: the pub/sub toolkit is not installed');
+    app.post('/api/events/:courseId', createEventReportRoute(authMiddleware));
+    // The listeners for those events, such as gamification's (src/listeners).
+    // Gamification gets the driver's raw Db, like the startup migrations: its
+    // gamification_* collections hold no encrypted field.
+    startListeners({ db });
+    // Gamification's routes (src/routes/gamification.js), only while it's
+    // counting: a student's own awards and the course's rules. No page uses
+    // them yet.
+    const gamificationRoutes = createGamificationRoutes({ gamification: getGamification() });
+    if (gamificationRoutes) {
+        app.use('/api/gamification', authMiddleware.requireAuth, authMiddleware.populateUser, gamificationRoutes);
+        console.log('🏅 [GAMIFICATION] Its routes are at /api/gamification.');
+    } else {
+        if (getGamification()) {
+            console.warn('⚠️ [GAMIFICATION] Counting, but @ubc/genai-toolkit-gamification-server is not installed, so there are no routes.');
+        }
+        // Pages ask whether a course has gamification (its nav link); they get
+        // a plain "not running" rather than a 404.
+        app.use('/api/gamification', authMiddleware.requireAuth, createGamificationOffRoutes());
+    }
+
     // Preview control plane. Deliberately mounted without a role gate: calls
     // arrive from a tab that is already wearing the sandboxed student identity,
     // and each handler authorizes against the real user behind the preview.
@@ -719,12 +778,19 @@ async function startServer() {
         
         // Initialize core services in correct order
         await connectToMongoDB(); // Resolves the MongoDB client promise for session store
-        
+
+        // Built before anything that touches `users` or the LMS token stores:
+        // login, the auth middleware, and the default-user setup must read and
+        // write those through the encrypted wrapper, or lookups would miss
+        // encrypted rows and writes would store plaintext. Routes still receive
+        // it only after the startup migrations below.
+        const runtimeDb = await initializeChatEncryption(db);
+
         // Verify session configuration
         configureSession();
         
         // Initialize Passport (requires session middleware - already configured)
-        await initializePassportAuth();
+        await initializePassportAuth(runtimeDb);
         
         // Mount Shibboleth routes AFTER session and Passport are configured
         // These routes use Passport authentication and require session support
@@ -732,20 +798,18 @@ async function startServer() {
         
         // Initialize other services
         await initializeLLM();
-        await initializeAuth();
-
-        // Built before the LMS integration so its token stores write through
-        // the encrypted wrapper; routes still receive it only after the
-        // startup migrations below.
-        const runtimeDb = await initializeChatEncryption(db);
+        await initializeAuth(runtimeDb);
         await initializeLms(runtimeDb);
 
         // Run migrations
         await ensureCourseCodes(db);
+        await stripEnrollmentIdentity(db);
         await ensureSuperchatsFromLegacy(db);
         await ensureMessageFeedbackIndexes(db);
         await ensureChatSurveyResponseIndexes(db);
         await ensureFlashcardIndexes(db);
+        await ensureTopicDashboardTimeIndexes(db);
+        await ensureChatSessionStartIndexes(db);
         await ensureProviderMigrationIndexes(db);
         const materializedModelScopes = await backfillExistingScopes(db);
         console.log(`✅ Materialized per-scope model settings for ${materializedModelScopes} AI surface(s)`);
@@ -756,8 +820,9 @@ async function startServer() {
             console.error('⚠️ Failed to resume provider migrations:', error.message);
         });
 
-        // Keep startup migrations and connect-mongo on the driver's raw Db.
-        // Routes receive the protected wrapper only after startup work is done;
+        // Keep startup migrations and connect-mongo on the driver's raw Db; none
+        // of them reads an encrypted field. Routes receive the protected wrapper
+        // only after startup work is done;
         // unconfigured collections continue to pass through unchanged.
         app.locals.db = runtimeDb;
 

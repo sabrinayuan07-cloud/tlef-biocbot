@@ -261,21 +261,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (q.questionType === 'multiple-choice') {
             const selected = document.querySelector('input[name="mc-answer"]:checked');
             if (!selected) {
-                showToast('Please select an answer.');
+                showNotification('Please select an answer.');
                 return;
             }
             studentAnswer = selected.value;
         } else if (q.questionType === 'true-false') {
             const selected = document.querySelector('input[name="tf-answer"]:checked');
             if (!selected) {
-                showToast('Please select True or False.');
+                showNotification('Please select True or False.');
                 return;
             }
             studentAnswer = selected.value;
         } else if (q.questionType === 'short-answer') {
             studentAnswer = document.getElementById('sa-input').value.trim();
             if (!studentAnswer) {
-                showToast('Please type your answer.');
+                showNotification('Please type your answer.');
                 return;
             }
         }
@@ -335,7 +335,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // Record attempt
         try {
-            await fetch('/api/quiz/attempt', {
+            const attempt = await fetch('/api/quiz/attempt', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -348,6 +348,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     feedback
                 })
             });
+            // The award toast looks for anything this answer earned (student-gamification.js).
+            if (attempt.ok) BiocbotEvents.publish('quiz.answer.saved');
         } catch (e) {
             console.error('Error recording attempt:', e);
         }
@@ -480,7 +482,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
             const res = await fetch(`/api/quiz/materials/${documentId}/download?courseId=${courseId}`);
             if (!res.ok) {
-                showToast('Unable to download this document.');
+                showNotification('Unable to download this document.');
                 return;
             }
 
@@ -498,7 +500,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             URL.revokeObjectURL(url);
         } catch (e) {
             console.error('Error downloading material:', e);
-            showToast('Error downloading material.');
+            showNotification('Error downloading material.');
         }
     }
 
@@ -702,29 +704,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         disabledEl.style.display = '';
     }
 
-    function showToast(message) {
-        // Simple toast notification
-        let container = document.querySelector('.notification-container');
-        if (!container) {
-            container = document.createElement('div');
-            container.className = 'notification-container';
-            document.body.appendChild(container);
-        }
-
-        const notification = document.createElement('div');
-        notification.className = 'notification info';
-        notification.textContent = message;
-
-        const closeBtn = document.createElement('button');
-        closeBtn.className = 'notification-close';
-        closeBtn.innerHTML = '&times;';
-        closeBtn.addEventListener('click', () => notification.remove());
-        notification.appendChild(closeBtn);
-
-        container.appendChild(notification);
-        setTimeout(() => notification.remove(), 3000);
-    }
-
     // Utility functions
     function shuffleArray(arr) {
         for (let i = arr.length - 1; i > 0; i--) {
@@ -760,7 +739,7 @@ async function waitForAuth() {
             resolve();
             return;
         }
-        document.addEventListener('auth:ready', () => resolve(), { once: true });
+        BiocbotEvents.subscribe('auth.ready', () => resolve(), { once: true });
         // Fallback timeout
         setTimeout(resolve, 3000);
     });

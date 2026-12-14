@@ -17,7 +17,6 @@ PATCH /:courseId/approved-topics/unit
 POST /:courseId/extract-topics
 POST /:courseId/transfer
 POST /:courseId/remove-document
-POST /course-materials/confirm
 GET /available/all
 GET /available/joinable
 GET /:courseId/instructor-join-status
@@ -34,6 +33,7 @@ GET /:courseId/students
 PUT /:courseId/student-enrollment/:studentId
 GET /:courseId/student-enrollment
 POST /:courseId/units
+POST /:courseId/units/:unitName/duplicate
 PATCH /:courseId/units/:unitName/order
 DELETE /:courseId/units/:unitName
 PUT /:courseId/units/:unitName/rename

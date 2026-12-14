@@ -120,6 +120,11 @@ async function requireCourseQuestionAccess(req, res, db, courseId, { mode, instr
         return null;
     }
 
+    if (typeof courseId !== 'string') {
+        res.status(400).json({ success: false, message: 'courseId must be a single course ID' });
+        return null;
+    }
+
     if (mode === 'write') {
         if (user.role === 'instructor' && instructorId && instructorId !== user.userId) {
             res.status(403).json({
@@ -1267,7 +1272,7 @@ router.post('/generate-ai', async (req, res) => {
 
         if (!hasAccess) {
             console.log(`🚫 [PERMISSION] Access denied for user ${user?.userId || 'unknown'} to course ${courseId}`);
-            console.log(`🔍 [PERMISSION] Course instructorId: ${course.instructorId}, User: ${user?.userId}, Email: ${user?.email}`);
+            console.log(`🔍 [PERMISSION] Course instructorId: ${course.instructorId}, User: ${user?.userId}`);
             console.log(`🔍 [PERMISSION] Course instructors array: ${JSON.stringify(course.instructors)}`);
             return res.status(403).json({
                 success: false,

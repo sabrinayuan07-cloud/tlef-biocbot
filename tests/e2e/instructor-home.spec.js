@@ -1,6 +1,7 @@
 // @ts-check
 require('dotenv').config();
 const { MongoClient } = require('mongodb');
+const { openAppDb } = require('./helpers/app-db');
 const { test, expect } = require('./fixtures/monocart');
 const { TEST_USERS, storageStatePath } = require('./helpers/users');
 
@@ -27,7 +28,7 @@ async function withDb(fn) {
     const client = new MongoClient(process.env.MONGO_URI);
     await client.connect();
     try {
-        return await fn(client.db());
+        return await fn(await openAppDb(client));
     } finally {
         await client.close();
     }
@@ -634,8 +635,8 @@ test.describe('Instructor home dashboard', () => {
         await page.locator('#topic-unit-save-btn').click();
         await expect(page.locator('#topic-unit-assignment-modal')).not.toHaveClass(/show/);
 
-        page.once('dialog', (dialog) => dialog.accept());
         await page.locator('.topic-chip-remove').first().click();
+        await page.locator('#confirm-dialog-confirm').click();
         await expect(page.locator('.notification.success', { hasText: 'Removed topic' })).toBeVisible();
 
         // Normalize the starting state and fire the inline handler in the
@@ -732,7 +733,7 @@ test.describe('Instructor home dashboard', () => {
         await expect(page.locator('#join-course-btn')).toBeEnabled();
 
         // This fill used to time out with "element is not visible": the home
-        // page initialized twice (auth:ready plus its 500ms fallback timer), and
+        // page initialized twice (auth.ready plus its 500ms fallback timer), and
         // the second init's setSelectedCourse() -> hideCourseSelector() closed
         // the whole course selector mid-test. public/instructor/scripts/home.js
         // now guards against the double init, so a plain fill is deterministic.
@@ -818,6 +819,13 @@ test.describe('Instructor home dashboard', () => {
 
             testWindow.showInfoMessage('Helper info notice');
             testWindow.showSuccessMessage('Helper success notice');
+            // showInfoMessage/showSuccessMessage now delegate to the shared
+            // showNotification() (#617) instead of a separate inline
+            // implementation, so they go through the mock above like
+            // everything else here - there's no real .notification.info
+            // element to close in this test, hence trivially true. Actual
+            // close-button rendering is covered by the shared
+            // notifications.js's own test coverage.
             /** @type {HTMLButtonElement | null} */ (document.querySelector('.notification.info .notification-close'))?.click();
             const infoClosed = !document.querySelector('.notification.info');
 
@@ -891,6 +899,12 @@ test.describe('Instructor home dashboard', () => {
             'Nov 15, 2026, 1:00 PM',
         ]);
         expect(helperState.notices).toEqual([
+            // showInfoMessage/showSuccessMessage now delegate to the shared
+            // showNotification() (#617), so they're captured by the mock
+            // too - previously they used a separate inline implementation
+            // invisible to it.
+            { message: 'Helper info notice', type: 'info' },
+            { message: 'Helper success notice', type: 'success' },
             { message: 'No course selected', type: 'error' },
             { message: 'No cumulative topics to download', type: 'info' },
         ]);

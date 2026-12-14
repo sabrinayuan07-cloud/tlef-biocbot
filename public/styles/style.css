@@ -117,6 +117,21 @@ textarea {
     width: 100%;
 }
 
+/* Native select arrows sit flush against the border in some browsers -
+   swap in a custom chevron with deliberate spacing from the edge instead,
+   app-wide (#643). A page with its own more specific select styling (e.g.
+   a narrower .select-input) can still override padding-right/background-size
+   as needed; this just sets a sane default everywhere else. */
+select {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23666666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    background-size: 16px;
+    padding-right: 34px;
+}
+
 /* Layout */
 .app-container {
     display: flex;
@@ -156,6 +171,15 @@ textarea {
 
 .logo-container h2 {
     margin: 0;
+}
+
+/* Scrolls independently when the nav list is taller than a short window,
+   so .account-block (pinned below via margin-top: auto) never gets pushed
+   out of the viewport and clipped by .app-container's overflow: hidden. */
+.main-nav {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
 }
 
 .main-nav ul li {
@@ -586,11 +610,14 @@ header.sidebar {
 
 .notification {
     padding: 12px 16px;
-    border-radius: 4px;
+    /* 8px matches the card radius used elsewhere (.unit-section,
+       .student-card, etc.) - the old 4px read as flatter/sharper than
+       everything else on the page (#571). */
+    border-radius: 8px;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
     animation: slide-in 0.3s ease-out;
     position: relative;
-    padding-right: 30px;
+    padding-right: 36px;
     /* Flex items default to min-width:auto, so a long word with no break
        opportunities (e.g. a raw JSON error body with no spaces) forces this
        wider than the container instead of wrapping. */
@@ -599,13 +626,24 @@ header.sidebar {
     word-break: break-word;
 }
 
+/* success keeps its own darker shade rather than the raw --success-color
+   (#28a745) token used elsewhere (e.g. badges) - with white text that only
+   hits a 3.1:1 contrast ratio, below the 4.5:1 WCAG AA minimum (caught by
+   tests/a11y/modals.a11y.spec.js). Same green family as the design token,
+   just dark enough to stay readable as a solid white-on-color toast instead
+   of a light badge. */
 .notification.success {
     background-color: #1e7e34;
     color: white;
 }
 
+/* info used a dark teal (#117a8b) that read as an odd blue-green blend and
+   didn't match the app's design-system blue anywhere else (#759 follow-up).
+   --bb-steel is already used as a solid white-on-color button background
+   elsewhere (e.g. chat.css's .preview-actions .primary-button), so it's
+   known to clear the same contrast minimum. */
 .notification.info {
-    background-color: #117a8b;
+    background-color: var(--bb-steel, #2c455d);
     color: white;
 }
 
@@ -619,34 +657,45 @@ header.sidebar {
     color: white;
 }
 
+/* Announcement text for screen readers (see notifications.js). Kept out of the
+   flex flow so it adds no gap above the visible toasts. */
+.notification-container .notification-live {
+    position: absolute;
+}
+
 .notification-close {
     position: absolute;
-    top: 8px;
-    right: 8px;
+    top: 6px;
+    right: 6px;
     background: transparent;
     border: none;
-    color: #ff0000;
+    /* Matches each notification's own text color (white on the three dark
+       variants, dark on the light warning background) instead of a fixed
+       red that read as an alarm icon sitting on top of a success/info/
+       warning toast regardless of what the toast was actually saying (#571). */
+    color: inherit;
     font-size: 16px;
     font-weight: bold;
     cursor: pointer;
     padding: 0;
-    width: 20px;
-    height: 20px;
+    /* 24 by 24 minimum pointer target. */
+    width: 24px;
+    height: 24px;
     display: flex;
     align-items: center;
     justify-content: center;
-    opacity: 0.9;
+    border-radius: 4px;
     text-shadow: 0 1px 2px rgba(0,0,0,0.1);
+}
+
+.notification-close:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 1px;
 }
 
 .notification-close:hover {
     opacity: 1;
     transform: scale(1.1);
-}
-
-/* Ensure close button is white on error notifications */
-.notification.error .notification-close {
-    color: white;
 }
 
 @keyframes slide-in {
@@ -872,6 +921,18 @@ header.sidebar {
 
 .skip-link:focus-within {
     inset-inline-start: 0;
+}
+
+/* Visually hidden text is absolutely positioned, so it is laid out against its
+   nearest positioned ancestor. With none nearby that is the <body>, outside
+   .main-content (which is what scrolls): the hidden text then stretches the
+   whole document, and the page scrolls past the end of the layout once enough
+   of it is on screen (an expanded unit on Course Upload carries dozens).
+   Anchoring it to its own parent keeps it inside whatever scrolls or clips
+   that parent. :where() adds no specificity, so any element that already sets
+   its own `position` keeps it. */
+:where(:has(> .visually-hidden)) {
+    position: relative;
 }
 
 .visually-hidden {

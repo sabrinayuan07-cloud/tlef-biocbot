@@ -14,6 +14,7 @@
     "encryption:plan": "ubc-genai-encryption plan --config ./src/config/encryption.js",
     "encryption:plan:all": "ubc-genai-encryption plan --config ./src/config/encryption.js --all-configured",
     "encryption:status": "ubc-genai-encryption status --config ./src/config/encryption.js",
+    "encryption:ensure-indexes": "ubc-genai-encryption ensure-indexes --config ./src/config/encryption.js",
     "encryption:migrate": "ubc-genai-encryption migrate --config ./src/config/encryption.js",
     "encryption:migrate:dry-run": "ubc-genai-encryption migrate --config ./src/config/encryption.js --dry-run",
     "encryption:verify": "ubc-genai-encryption verify --config ./src/config/encryption.js",
@@ -21,6 +22,7 @@
     "test": "playwright test",
     "test:e2e": "playwright test",
     "test:a11y": "playwright test --config=playwright.a11y.config.js",
+    "test:a11y:audit": "cross-env A11Y_AUDIT=1 playwright test --config=playwright.a11y.config.js --reporter=list tests/a11y/audit-",
     "test:unit": "jest",
     "test:unit:watch": "jest --watch",
     "test:unit:coverage": "jest --coverage",
@@ -43,29 +45,41 @@
   },
   "dependencies": {
     "@node-saml/passport-saml": "^5.1.1",
-    "@qdrant/js-client-rest": "1.19.0",
+    "@qdrant/js-client-rest": "1.20.0",
     "bad-words": "^3.0.4",
     "bcryptjs": "^2.4.3",
-    "connect-mongo": "^5.1.0",
+    "connect-mongo": "^6.0.0",
     "cors": "^2.8.5",
     "dotenv": "^17.0.1",
     "express": "^5.1.0",
     "express-session": "^1.18.0",
     "js-tiktoken": "^1.0.21",
-    "mongodb": "^6.17.0",
+    "mongodb": "^7.10.0",
     "multer": "^1.4.5-lts.1",
     "node-fetch": "^2.7.0",
     "passport": "^0.7.0",
     "passport-local": "^1.0.0",
     "passport-ubcshib": "0.1.7-rc.2",
-    "ubc-genai-toolkit-chunking": "^0.1.0",
+    "ubc-genai-toolkit-chunking": "^0.1.1",
     "ubc-genai-toolkit-core": "^0.1.0",
-    "ubc-genai-toolkit-document-parsing": "^0.3.1",
+    "ubc-genai-toolkit-document-parsing": "^0.3.2",
     "ubc-genai-toolkit-embeddings": "^0.2.0",
-    "ubc-genai-toolkit-llm": "^0.7.0"
+    "ubc-genai-toolkit-llm": "^0.7.3"
   },
   "optionalDependencies": {
-    "@ubc/genai-toolkit-encryption": "0.1.1",
+    "@ubc/genai-toolkit-agents-chat": "0.4.1",
+    "@ubc/genai-toolkit-agents-core": "0.4.1",
+    "@ubc/genai-toolkit-agents-runtime": "0.4.1",
+    "@ubc/genai-toolkit-encryption": "0.1.2",
+    "@ubc/genai-toolkit-gamification-core": "0.1.0-rc.5",
+    "@ubc/genai-toolkit-gamification-pubsub": "0.1.0-rc.5",
+    "@ubc/genai-toolkit-gamification-server": "0.1.0-rc.5",
+    "@ubc/genai-toolkit-gamification-store-mongo": "0.1.0-rc.5",
+    "@ubc/genai-toolkit-gamification-ui": "0.1.0-rc.5",
+    "@ubc/genai-toolkit-pubsub-browser": "0.3.0",
+    "@ubc/genai-toolkit-pubsub-core": "0.3.0",
+    "@ubc/genai-toolkit-pubsub-events": "0.3.0",
+    "@ubc/genai-toolkit-pubsub-server": "0.3.0",
     "@ubc/ubc-genai-toolkit-course-list-sync": "^0.1.3",
     "@ubc/ubc-genai-toolkit-lms-integration": "^1.4.0"
   },
@@ -83,5 +97,12 @@
     "nodemon": "^3.1.10",
     "npm-run-all": "^4.1.5",
     "supertest": "^7.2.2"
+  },
+  "overrides": {
+    "undici": "^7.30.5",
+    "ws": "^8.23.1",
+    "onnxruntime-node": {
+      "tar": "^8.1.6"
+    }
   }
 }

@@ -154,6 +154,7 @@ async function installFlaggedRoutes(page, options = {}) {
      * @type {{
      *   responsePayloads: Array<{ flagId: string, body: Record<string, any> }>,
      *   statusPayloads: Array<{ flagId: string, body: Record<string, any> }>,
+     *   detailsPayloads: Array<{ flagId: string, body: Record<string, any> }>,
      *   deletes: string[],
      *   mhActions: Array<{ flagId: string, action: string }>,
      * }}
@@ -161,6 +162,7 @@ async function installFlaggedRoutes(page, options = {}) {
     const captured = {
         responsePayloads: [],
         statusPayloads: [],
+        detailsPayloads: [],
         deletes: [],
         mhActions: [],
     };
@@ -264,6 +266,19 @@ async function installFlaggedRoutes(page, options = {}) {
                 return;
             }
             await route.fulfill({ json: { success: options.statusUpdateSuccess !== false, message: 'ok' } });
+            return;
+        }
+
+        const flagDetailsMatch = pathname.match(/^\/api\/flags\/([^/]+)\/details$/);
+        if (flagDetailsMatch && method === 'PUT') {
+            captured.detailsPayloads.push({ flagId: flagDetailsMatch[1], body: request.postDataJSON() });
+            await route.fulfill({
+                json: {
+                    success: true,
+                    message: 'ok',
+                    data: { flagId: flagDetailsMatch[1], editedAt: new Date().toISOString(), editedBy: 'Cov Instructor' },
+                },
+            });
             return;
         }
 
@@ -406,6 +421,35 @@ test.describe('flagged.js — instructor render & moderation', () => {
         await expect(list.locator('.flag-card')).toHaveCount(0);
     });
 
+    test('a stored flag\'s reason, priority, mode and status render as text, never as markup', async ({ page }) => {
+        const markup = '"><img src=x onerror="window.__flagMarkupRan=true">';
+        await installFlaggedRoutes(page, {
+            flags: [
+                buildFlag({ flagId: 'flag_markup', flagReason: markup, priority: markup, botMode: markup }),
+                buildFlag({ flagId: 'flag_markup_status', flagStatus: markup }),
+            ],
+            stats: { total: 2, pending: 1 },
+        });
+
+        await page.goto(`/instructor/flagged?courseId=${COURSE_ID}`);
+        const list = page.locator('#flagged-list');
+        await page.locator('#status-filter').selectOption('all');
+        await expect(list.locator('.flag-card')).toHaveCount(2, { timeout: 15_000 });
+
+        await expect(list.locator('img')).toHaveCount(0);
+        const markupCard = list.locator('[data-flag-id="flag_markup"]');
+        await expect(markupCard.locator('.flag-type-badge')).toHaveText(markup);
+        await expect(markupCard).toContainText(`${markup} mode`);
+        for (const selector of ['.flag-type-badge', '.flag-priority-badge']) {
+            expect(await markupCard.locator(selector).evaluate((el) => el.getAttributeNames())).toEqual(['class']);
+        }
+        const statusCard = list.locator('[data-flag-id="flag_markup_status"]');
+        await expect(statusCard.locator('.flag-status-badge')).toHaveText(markup);
+        await expect(statusCard.locator('.action-status-msg strong')).toHaveText(markup);
+        expect(await statusCard.locator('.flag-status-badge').evaluate((el) => el.getAttributeNames())).toEqual(['class']);
+        expect(await page.evaluate(() => /** @type {any} */ (window).__flagMarkupRan)).toBeUndefined();
+    });
+
     test('approve flow: open form, send approve, payload contains response + resolved status', async ({ page }) => {
         const captured = await installFlaggedRoutes(page, {
             flags: [buildFlag({ flagId: 'flag_approve', flagDescription: 'Need a reply.' })],
@@ -423,8 +467,11 @@ test.describe('flagged.js — instructor render & moderation', () => {
         await expect(card.locator('.approve-btn')).toBeHidden();
         await expect(card.locator('.dismiss-btn')).toBeHidden();
 
-        // Cancel — hideApprovalForm restores buttons.
-        await card.locator('.cancel-btn').click();
+        // Cancel — hideApprovalForm restores buttons. Scoped to the approval
+        // form: the card also has a Dismiss-with-note form (#694) with its
+        // own .cancel-btn, which a bare card-level locator would ambiguously
+        // match too.
+        await page.locator('#approval-form-flag_approve').locator('.cancel-btn').click();
         await expect(page.locator('#approval-form-flag_approve')).toBeHidden();
         await expect(card.locator('.approve-btn')).toBeVisible();
 
@@ -549,13 +596,7 @@ test.describe('flagged.js — instructor render & moderation', () => {
         await expect(card).toBeVisible();
     });
 
-    test('approve flow error path: failing response re-enables the buttons and shows an alert', async ({ page }) => {
-        let alertSeen = false;
-        page.on('dialog', (dialog) => {
-            alertSeen = true;
-            dialog.dismiss();
-        });
-
+    test('approve flow error path: failing response re-enables the buttons and shows an error toast', async ({ page }) => {
         await installFlaggedRoutes(page, {
             flags: [buildFlag({ flagId: 'flag_err' })],
             responseStatus: 500,
@@ -572,7 +613,7 @@ test.describe('flagged.js — instructor render & moderation', () => {
         // Send button should return to its normal state after the failure.
         await expect(card.locator('.send-approve-btn')).toHaveText('Send & Approve', { timeout: 10_000 });
         await expect(card.locator('.send-approve-btn')).toBeEnabled();
-        expect(alertSeen).toBe(true);
+        await expect(page.locator('.notification.notification-error')).toBeVisible({ timeout: 10_000 });
     });
 
     test('dismiss flow: status payload uses dismissed, card disappears from pending filter', async ({ page }) => {
@@ -592,9 +633,6 @@ test.describe('flagged.js — instructor render & moderation', () => {
     });
 
     test('dismiss flow error path: re-enables buttons on API failure', async ({ page }) => {
-        let alertSeen = false;
-        page.on('dialog', (dialog) => { alertSeen = true; dialog.dismiss(); });
-
         await installFlaggedRoutes(page, {
             flags: [buildFlag({ flagId: 'flag_dismiss_err' })],
             statusUpdateStatus: 500,
@@ -606,7 +644,86 @@ test.describe('flagged.js — instructor render & moderation', () => {
         await card.locator('.dismiss-btn').click();
 
         await expect(card.locator('.dismiss-btn')).toBeEnabled({ timeout: 10_000 });
-        expect(alertSeen).toBe(true);
+        await expect(page.locator('.notification.notification-error')).toBeVisible({ timeout: 10_000 });
+    });
+
+    test('edit flow: saving shows who edited it and returns focus to the edit button', async ({ page }) => {
+        const captured = await installFlaggedRoutes(page, {
+            flags: [buildFlag({ flagId: 'flag_edit' })],
+        });
+
+        await page.goto(`/instructor/flagged?courseId=${COURSE_ID}`);
+        const card = page.locator('[data-flag-id="flag_edit"]');
+        await expect(card).toBeVisible({ timeout: 15_000 });
+
+        await page.locator('#edit-flag-btn-flag_edit').click();
+        await expect(page.locator('#edit-flag-reason-flag_edit')).toBeFocused();
+        await page.locator('#edit-flag-description-flag_edit').fill('The answer key is wrong.');
+        await card.locator('.save-flag-edit-btn').click();
+
+        await expect(card.locator('.note-section > .form-description')).toHaveText('Edited by Cov Instructor • Just now', { timeout: 10_000 });
+        await expect(page.locator('#edit-flag-btn-flag_edit')).toBeFocused();
+        expect(captured.detailsPayloads).toHaveLength(1);
+        expect(captured.detailsPayloads[0].body).toEqual({ flagReason: 'unclear', flagDescription: 'The answer key is wrong.' });
+    });
+
+    test('edit flow: when the new reason leaves the current filter, focus moves to the next card, then to the empty message', async ({ page }) => {
+        await installFlaggedRoutes(page, {
+            flags: [
+                buildFlag({ flagId: 'flag_first' }),
+                buildFlag({ flagId: 'flag_second' }),
+            ],
+        });
+
+        await page.goto(`/instructor/flagged?courseId=${COURSE_ID}`);
+        await expect(page.locator('[data-flag-id="flag_first"]')).toBeVisible({ timeout: 15_000 });
+        await page.locator('#flag-type-filter').selectOption('unclear');
+        await expect(page.locator('.flag-card')).toHaveCount(2);
+
+        // First card leaves the "Unclear" filter: focus goes to the card that took its place.
+        await page.locator('#edit-flag-btn-flag_first').click();
+        await page.locator('#edit-flag-reason-flag_first').selectOption('typo');
+        await page.locator('[data-flag-id="flag_first"] .save-flag-edit-btn').click();
+
+        await expect(page.locator('[data-flag-id="flag_first"]')).toHaveCount(0, { timeout: 10_000 });
+        await expect(page.locator('.success-toast').last()).toHaveText('Flag updated. It no longer matches the current filter.');
+        await expect(page.locator('#edit-flag-btn-flag_second')).toBeFocused();
+
+        // Last card leaves too: focus goes to the "no flagged content" message.
+        await page.locator('#edit-flag-btn-flag_second').click();
+        await page.locator('#edit-flag-reason-flag_second').selectOption('typo');
+        await page.locator('[data-flag-id="flag_second"] .save-flag-edit-btn').click();
+
+        await expect(page.locator('.flag-card')).toHaveCount(0, { timeout: 10_000 });
+        await expect(page.locator('#empty-state p')).toBeVisible();
+        await expect(page.locator('#empty-state p')).toBeFocused();
+    });
+
+    test('edit flow guards: an empty description is not sent, and saving with no changes does not mark the flag as edited', async ({ page }) => {
+        const captured = await installFlaggedRoutes(page, {
+            flags: [buildFlag({ flagId: 'flag_guard' })],
+        });
+
+        await page.goto(`/instructor/flagged?courseId=${COURSE_ID}`);
+        const card = page.locator('[data-flag-id="flag_guard"]');
+        await expect(card).toBeVisible({ timeout: 15_000 });
+
+        // Empty description: error message, focus on the field, no request.
+        await page.locator('#edit-flag-btn-flag_guard').click();
+        await page.locator('#edit-flag-description-flag_guard').fill('   ');
+        await card.locator('.save-flag-edit-btn').click();
+        await expect(page.locator('.notification.notification-error')).toContainText('Please enter a description before saving.');
+        await expect(page.locator('#edit-flag-description-flag_guard')).toBeFocused();
+        await expect(page.locator('#edit-flag-form-flag_guard')).toBeVisible();
+        expect(captured.detailsPayloads).toHaveLength(0);
+
+        // Back to the original text: nothing changed, so the form just closes.
+        await page.locator('#edit-flag-description-flag_guard').fill('I do not understand this question.');
+        await card.locator('.save-flag-edit-btn').click();
+        await expect(page.locator('#edit-flag-form-flag_guard')).toBeHidden();
+        await expect(page.locator('#edit-flag-btn-flag_guard')).toBeFocused();
+        await expect(card.locator('.note-section > .form-description')).toHaveCount(0);
+        expect(captured.detailsPayloads).toHaveLength(0);
     });
 
     test('refresh button rebuilds the list and updates label states', async ({ page }) => {
@@ -732,10 +849,7 @@ test.describe('flagged.js — mental health flags', () => {
         expect(captured.mhActions[0]).toMatchObject({ action: 'dismiss' });
     });
 
-    test('mh action error path surfaces the alert via showErrorMessage', async ({ page }) => {
-        let alertSeen = false;
-        page.on('dialog', (dialog) => { alertSeen = true; dialog.dismiss(); });
-
+    test('mh action error path surfaces an error toast via showErrorMessage', async ({ page }) => {
         await installFlaggedRoutes(page, {
             mhFlags: [buildMHFlag({ flagId: 'mhf_action_err' })],
             mhActionStatus: 500,
@@ -746,7 +860,7 @@ test.describe('flagged.js — mental health flags', () => {
         await expect(card).toBeVisible({ timeout: 15_000 });
         await card.locator('.mh-escalate-btn').click();
 
-        await expect.poll(() => alertSeen).toBe(true);
+        await expect(page.locator('.notification.notification-error')).toBeVisible({ timeout: 10_000 });
     });
 
     test('admin defaults to the escalated filter on first load and exposes resolve/disregard controls', async ({ page }) => {

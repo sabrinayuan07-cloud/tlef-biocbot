@@ -4,7 +4,7 @@
     margin-bottom: 30px;
     padding: 20px;
     background-color: #fff;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     box-shadow: 0 2px 10px var(--shadow-color);
 }
 
@@ -26,7 +26,7 @@
 .status-text {
     display: inline-block;
     padding: 4px 8px;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     font-size: 12px;
     font-weight: 500;
 }
@@ -45,21 +45,23 @@
     padding: 4px 10px;
     font-size: 12px;
     margin-right: 8px;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
 }
 
+/* White text on the raw --info-color / --success-color tokens is about 3:1.
+   These darker shades of the same hues are 5:1. */
 .action-button.view {
-    background-color: var(--info-color);
+    background-color: #117a8b;
     color: white;
 }
 
 .action-button.download {
-    background-color: #28a745;
+    background-color: #1e7e34;
     color: white;
 }
 
 .action-button.download:hover {
-    background-color: #218838;
+    background-color: #19692c;
 }
 
 .action-button.upload {
@@ -104,12 +106,12 @@
     min-width: 200px;
     padding: 15px;
     border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     background-color: white;
     font-size: 14px;
     text-align: left;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: all 0.2s var(--bb-ease-reveal);
 }
 
 .action-btn:hover {
@@ -133,7 +135,7 @@
 .document-tabs {
     margin-bottom: 30px;
     background-color: white;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     box-shadow: 0 2px 10px var(--shadow-color);
     overflow: hidden;
 }
@@ -171,12 +173,97 @@
 /* Accordion Styles */
 .accordion-container {
     border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     overflow: hidden;
+}
+
+/* Units, materials, objectives, cards and questions are real lists (ul/ol > li)
+   with no visible bullets. The markers are shrunk to nothing rather than
+   removed: `list-style: none` makes Safari stop announcing the list, and
+   `role="list"` should not be needed to undo that. Each li keeps
+   `display: list-item` for the same reason. */
+.unit-list,
+.materials-list,
+.flashcard-editor-list,
+.question-items {
+    margin: 0;
+    padding: 0;
+}
+
+.objectives-list {
+    padding: 0;
+}
+
+/* Undo the global `ul { list-style: none }` reset for these lists. */
+.unit-list,
+.materials-list,
+.flashcard-editor-list,
+.question-items,
+.objectives-list {
+    list-style: revert;
+}
+
+.unit-list > li::marker,
+.materials-list > li::marker,
+.flashcard-editor-list > li::marker,
+.question-items > li::marker,
+.objectives-list > li::marker {
+    font-size: 0.000625rem;
+    color: transparent;
+}
+
+/* List items that lay their content out in a row do it on an inner wrapper. */
+li.file-item,
+li.objective-display-item {
+    display: list-item;
+}
+
+li.file-item > .file-item-row,
+li.objective-display-item > .objective-display-row {
+    display: flex;
+    align-items: center;
 }
 
 .accordion-item {
     border-bottom: 1px solid var(--border-color);
+}
+
+/* The unit's name is a heading holding the button that expands and collapses
+   the unit. Both are reset so the name looks the way it did as plain text. */
+.unit-name-container {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+}
+
+.unit-heading {
+    margin: 0;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
+}
+
+.accordion-trigger {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    margin: 0;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: var(--bb-radius);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.accordion-trigger:focus-visible,
+.toggle-section:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
 }
 
 .accordion-item:last-child {
@@ -189,7 +276,7 @@
     padding: 15px;
     background-color: var(--background-color);
     cursor: pointer;
-    transition: background-color 0.2s;
+    transition: background-color 0.2s var(--bb-ease-reveal);
 }
 
 .accordion-header:hover {
@@ -199,7 +286,7 @@
 .accordion-toggle {
     margin-left: auto;
     font-size: 12px;
-    transition: transform 0.3s;
+    transition: transform 0.3s var(--bb-ease-reveal);
 }
 
 .header-actions {
@@ -222,7 +309,7 @@
     height: 30px;
     padding: 0;
     border: 1px solid #c7d0db;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     background: #fff;
     color: var(--primary-color);
     cursor: pointer;
@@ -240,11 +327,14 @@
     outline-offset: 1px;
 }
 
+/* Disabled, but still legible: the arrow keeps 3:1 against the button so the
+   control can be seen (and understood as unavailable) by low-vision users.
+   The dashed border and flat fill carry "disabled" instead of fading it out. */
 .unit-move-btn:disabled {
-    color: #9ca3af;
+    color: #5b6470;
     background: #f3f4f6;
+    border-style: dashed;
     cursor: not-allowed;
-    opacity: 0.65;
 }
 
 .unit-rename-btn {
@@ -255,7 +345,7 @@
     height: 26px;
     padding: 0;
     border: 1px solid #c7d0db;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     background: #fff;
     color: var(--primary-color);
     cursor: pointer;
@@ -279,10 +369,16 @@
     gap: 6px;
 }
 
+.unit-rename-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #333;
+}
+
 .unit-rename-input {
     padding: 6px 10px;
     border: 2px solid var(--primary-color);
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     font-size: 14px;
     width: 200px;
     outline: none;
@@ -295,6 +391,7 @@
 .unit-show-number-label {
     display: flex;
     align-items: center;
+    min-height: 24px;
     gap: 4px;
     margin-left: 10px;
     font-size: 12px;
@@ -318,7 +415,7 @@
     height: 26px;
     padding: 0;
     border: 1px solid #c7d0db;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     background: #fff;
     color: var(--primary-color);
     cursor: pointer;
@@ -371,9 +468,14 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: #ccc;
-    transition: 0.3s;
-    border-radius: 24px;
+    /* #ccc was 1.6:1 against the page: the "off" switch was close to invisible.
+       This grey is 4.8:1 on white and still reads as "off" beside the blue "on". */
+    background-color: #6b7280;
+    transition: 0.3s var(--bb-ease-reveal);
+    /* A toggle track reads as a pill everywhere else in the app and on the
+       web generally - --bb-radius (0, square corners) made this one look
+       rectangular instead (#758). */
+    border-radius: 999px;
 }
 
 .toggle-slider:before {
@@ -384,7 +486,7 @@
     left: 3px;
     bottom: 3px;
     background-color: white;
-    transition: 0.3s;
+    transition: 0.3s var(--bb-ease-reveal);
     border-radius: 50%;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
@@ -401,14 +503,29 @@
     box-shadow: 0 0 0 3px rgba(74, 111, 165, 0.2);
 }
 
-/* Published state styling */
-.accordion-item.published {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 1px var(--primary-color);
+/* The soft glow above is too faint to count as a focus indicator on its own. */
+.toggle-switch input:focus-visible + .toggle-slider {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
 }
 
+/* Published state styling */
 .accordion-item.published .accordion-header {
     background-color: #f0f4f8;
+}
+
+/* Brief flash when a unit is published/unpublished (#662): the blue ring
+   used to be a permanent box-shadow on .accordion-item.published, which
+   stayed lit around the unit indefinitely and never cleared on click
+   elsewhere. Make it a transient success indicator instead, matching the
+   .settings-section-highlight flash pattern. */
+.accordion-item.just-published {
+    animation: unit-publish-flash 1.5s ease-out;
+}
+
+@keyframes unit-publish-flash {
+    0%, 15% { box-shadow: 0 0 0 3px var(--primary-color); }
+    100% { box-shadow: 0 0 0 0 transparent; }
 }
 
 .accordion-item.published .folder-name {
@@ -418,7 +535,7 @@
 .accordion-content {
     overflow: hidden;
     padding: 16px;
-    transition: max-height 0.3s ease-in-out, padding 0.3s ease-in-out;
+    transition: max-height 0.3s var(--bb-ease-reveal), padding 0.3s var(--bb-ease-reveal);
 }
 
 .accordion-content.collapsed {
@@ -436,7 +553,8 @@
 
 /* Uploaded file status styling */
 .status-text.uploaded {
-    color: #28a745;
+    /* #28a745 was 3:1 on the item background; this green is 4.9:1. */
+    color: #1e7e34;
     font-weight: 600;
 }
 
@@ -464,7 +582,8 @@
     margin-right: 15px;
 }
 
-.file-info h3 {
+.file-info h3,
+.file-info .file-title {
     margin: 0 0 5px;
     font-size: 16px;
     font-weight: 500;
@@ -487,7 +606,7 @@
 .status-text {
     display: inline-block;
     font-size: 12px;
-    color: var(--success-color);
+    color: #1e7e34;
 }
 
 .document-type-badge {
@@ -520,7 +639,8 @@
         flex-direction: column;
     }
 
-    .file-item {
+    .file-item,
+    li.file-item > .file-item-row {
         flex-direction: column;
     }
     
@@ -551,11 +671,11 @@
     padding: 10px 16px;
     background-color: #f0f4f8;
     border: 1px dashed #ccd4e0;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     cursor: pointer;
     font-size: 14px;
     color: var(--primary-color);
-    transition: all 0.2s ease;
+    transition: all 0.2s var(--bb-ease-reveal);
     width: 100%;
 }
 
@@ -585,9 +705,9 @@
     padding: 20px;
     background-color: #f8f9fa;
     border: 2px dashed #dee2e6;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     text-align: center;
-    transition: border-color 0.3s, background-color 0.3s;
+    transition: border-color 0.3s var(--bb-ease-reveal), background-color 0.3s var(--bb-ease-reveal);
 }
 
 .add-week-section:hover {
@@ -603,8 +723,8 @@
     font-weight: 500;
     cursor: pointer;
     padding: 12px 24px;
-    border-radius: 6px;
-    transition: background-color 0.3s, color 0.3s;
+    border-radius: var(--bb-radius);
+    transition: background-color 0.3s var(--bb-ease-reveal), color 0.3s var(--bb-ease-reveal);
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -640,7 +760,7 @@
 
 .modal-content {
     background-color: white;
-    border-radius: 12px;
+    border-radius: var(--bb-radius);
     width: 90%;
     max-width: 600px;
     max-height: 90vh;
@@ -665,19 +785,28 @@
 }
 
 .modal-close {
+    /* A fixed box, not just padding round the glyph: "×" is only about 14px
+       wide, which left the target under the 24 by 24 minimum. */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    min-width: 32px;
+    min-height: 32px;
     background: none;
     border: none;
     font-size: 24px;
-    color: #888;
+    line-height: 1;
+    color: #595959;
     cursor: pointer;
     padding: 4px;
-    border-radius: 4px;
-    transition: all 0.2s ease;
+    border-radius: var(--bb-radius);
+    transition: all 0.2s var(--bb-ease-reveal);
 }
 
 .modal-close:hover {
     background-color: #f0f0f0;
-    color: #666;
+    color: #333;
 }
 
 .modal-body {
@@ -732,7 +861,7 @@
     margin-top: 16px;
     padding: 12px;
     background-color: #f8f9fa;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -768,41 +897,15 @@
     margin-bottom: 16px;
 }
 
-/* Button Styles */
-.btn-primary, .btn-secondary {
-    padding: 10px 20px;
-    border-radius: 6px;
-    font-size: 14px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    border: none;
-}
-
-.btn-primary {
-    background-color: var(--primary-color);
-    color: white;
-}
-
-.btn-primary:hover {
-    background-color: var(--accent-color);
-}
-
-.btn-secondary {
-    background-color: transparent;
-    color: var(--text-color);
-    border: 1px solid var(--border-color);
-}
-
-.btn-secondary:hover {
-    background-color: var(--border-color);
-}
+/* .btn-primary/.btn-secondary: shared definition now lives in
+   public/instructor/styles/components.css, loaded on this page too -
+   this page used to carry its own copy with different padding/colors. */
 
 /* Mode Questions Modal Styles */
 .mode-info {
     background-color: #f8f9fa;
     padding: 20px;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     margin-bottom: 24px;
 }
 
@@ -851,7 +954,7 @@
 
 .question-item {
     border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     padding: 20px;
     margin-bottom: 16px;
     background-color: white;
@@ -893,7 +996,7 @@
     width: 100%;
     padding: 12px 16px;
     border: 1px solid var(--border-color);
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     font-size: 14px;
     font-family: inherit;
     background-color: #f8f9fa;
@@ -945,7 +1048,7 @@
     flex: 1;
     padding: 8px 12px;
     border: 1px solid var(--border-color);
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     font-size: 14px;
     background-color: white;
     min-height: 36px;
@@ -978,7 +1081,7 @@
     margin-top: 20px;
     padding: 16px;
     background-color: #f8f9fa;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
 }
 
 .threshold-input {
@@ -1028,26 +1131,58 @@
 
 /* Unit Sections */
 .unit-section {
-    margin-bottom: 20px;
+    /* Learning Objectives, Course Materials, Student Flashcards, and
+       Assessment Questions each hold a lot on their own - a 1px border and
+       20px gap read as basically nothing against that much content, so the
+       four sections visually ran together into one wall. A bigger gap and
+       a real shadow (not just an outline) make each one read as its own
+       card at a glance. */
+    margin-bottom: 32px;
     border: 1px solid #e0e0e0;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     overflow: hidden;
     position: relative; /* Add positioning context */
     z-index: 1; /* Ensure proper stacking */
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.unit-section:last-child {
+    margin-bottom: 0;
 }
 
 .section-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 12px 16px;
+    padding: 14px 16px 14px 13px;
     background-color: #f5f5f5;
     border-bottom: 1px solid #e0e0e0;
+    /* 3px colored accent per section type (set below) so Learning
+       Objectives / Course Materials / Student Flashcards / Assessment
+       Questions are distinguishable from each other, not just identical
+       gray bars with different text. */
+    border-left: 3px solid transparent;
     cursor: pointer;
     user-select: none;
-    transition: background-color 0.2s ease;
+    transition: background-color 0.2s var(--bb-ease-reveal);
     position: relative; /* Add positioning context */
     z-index: 2; /* Higher than the section content */
+}
+
+.learning-objectives-section .section-header {
+    border-left-color: var(--primary-color);
+}
+
+.course-materials-section .section-header {
+    border-left-color: var(--success-color);
+}
+
+.flashcards-section .section-header {
+    border-left-color: var(--info-color);
+}
+
+.assessment-questions-section .section-header {
+    border-left-color: var(--warning-color);
 }
 
 .section-header:hover {
@@ -1056,17 +1191,30 @@
 
 .section-header h3 {
     margin: 0;
-    font-size: 16px;
-    font-weight: 600;
+    font-size: 17px;
+    font-weight: 700;
     color: #333;
 }
 
+/* The section's show/hide control is the button inside its heading, so it is
+   named by the heading text. It is styled to look like the heading it sits in. */
 .toggle-section {
+    min-height: 24px;
+    margin: 0;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: var(--bb-radius);
     background: none;
-    border: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+/* The caret is a picture of the button's aria-expanded state (aria-hidden). */
+.toggle-section-icon {
     font-size: 16px;
-    color: #666;
-    padding: 0;
+    color: #595959;
     user-select: none;
 }
 
@@ -1091,34 +1239,48 @@
 
 .objective-input-container {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    gap: 8px;
     margin: 18px 0;
+}
+
+/* Visible label on its own line above the field and its Add button. */
+.objective-input-label {
+    flex: 0 0 100%;
+    font-size: 14px;
+    font-weight: 600;
+    color: #333;
 }
 
 .objective-input {
     flex: 1;
     padding: 8px 12px;
     border: 1px solid #ddd;
-    border-radius: 4px 0 0 4px;
+    border-radius: 4px;
     font-size: 14px;
 }
 
 .add-objective-btn-inline {
-    background-color: #4CAF50;
+    /* White on #4CAF50 was 2.8:1. This green is 5.1:1. */
+    background-color: #2e7d32;
     color: white;
     border: none;
-    border-radius: 0 4px 4px 0;
-    padding: 8px 16px;
-    font-size: 18px;
+    border-radius: 4px;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: 600;
     cursor: pointer;
     height: 36px;
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
 }
 
 .add-objective-btn-inline:hover {
-    background-color: #45a049;
+    background-color: #256628;
 }
 
 .objective-display-item {
@@ -1126,7 +1288,7 @@
     align-items: center;
     background-color: #f9f9f9;
     border: 1px solid #eee;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     padding: 8px 12px;
     margin-bottom: 8px;
 }
@@ -1137,10 +1299,20 @@
 }
 
 .remove-objective {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    /* At least 24 by 24: the bare "×" was 22.5 by 19. */
+    min-width: 28px;
+    min-height: 28px;
     background: none;
     border: none;
-    color: #f44336;
+    border-radius: var(--bb-radius);
+    /* #f44336 on the item's #f9f9f9 was 3.5:1; this red is 5.6:1. */
+    color: #c62828;
     font-size: 18px;
+    line-height: 1;
     cursor: pointer;
     padding: 0 8px;
 }
@@ -1151,19 +1323,9 @@
     margin-top: 18px;
 }
 
-.save-btn {
-    background-color: #4CAF50;
-    color: white;
-    border: none;
-    border-radius: 4px;
-    padding: 8px 16px;
-    font-size: 14px;
-    cursor: pointer;
-}
-
-.save-btn:hover {
-    background-color: #45a049;
-}
+/* .save-btn: shared definition now lives in components.css, loaded on
+   this page too - this page used to carry its own copy with a
+   different color/padding. */
 
 /* Content Type Selection */
 .content-type-options {
@@ -1178,10 +1340,10 @@
     gap: 16px;
     padding: 20px;
     border: 2px solid var(--border-color);
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     background: white;
     cursor: pointer;
-    transition: all 0.3s ease;
+    transition: all 0.3s var(--bb-ease-reveal);
     text-align: left;
 }
 
@@ -1217,7 +1379,7 @@
     margin-bottom: 15px;
     padding: 8px 12px;
     background-color: #f8f9fa;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     border-left: 4px solid var(--primary-color);
 }
 
@@ -1241,7 +1403,8 @@
  * Keep uploaded material metadata in stable columns so filenames of different
  * lengths do not shift the material type or upload status between rows.
  */
-.course-materials-section .file-item:not(.placeholder-item) > .file-info {
+.course-materials-section .file-item:not(.placeholder-item) > .file-info,
+.course-materials-section .file-item:not(.placeholder-item) > .file-item-row > .file-info {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 240px 80px;
     grid-template-areas:
@@ -1253,36 +1416,42 @@
     margin: 0 15px 0 0;
 }
 
-.course-materials-section .file-item:not(.placeholder-item) > .file-info > h3 {
+.course-materials-section .file-item:not(.placeholder-item) > .file-info > :is(h3, .file-title),
+.course-materials-section .file-item:not(.placeholder-item) > .file-item-row > .file-info > :is(h3, .file-title) {
     grid-area: title;
     min-width: 0;
     overflow-wrap: anywhere;
 }
 
-.course-materials-section .file-item:not(.placeholder-item) > .file-info > p {
+.course-materials-section .file-item:not(.placeholder-item) > .file-info > p,
+.course-materials-section .file-item:not(.placeholder-item) > .file-item-row > .file-info > p {
     grid-area: description;
 }
 
-.course-materials-section .file-item:not(.placeholder-item) > .file-info > .document-type-badge {
+.course-materials-section .file-item:not(.placeholder-item) > .file-info > .document-type-badge,
+.course-materials-section .file-item:not(.placeholder-item) > .file-item-row > .file-info > .document-type-badge {
     grid-area: type;
     justify-self: start;
     margin-right: 0;
     white-space: nowrap;
 }
 
-.course-materials-section .file-item:not(.placeholder-item) > .file-info > .status-text {
+.course-materials-section .file-item:not(.placeholder-item) > .file-info > .status-text,
+.course-materials-section .file-item:not(.placeholder-item) > .file-item-row > .file-info > .status-text {
     grid-area: status;
     justify-self: start;
     white-space: nowrap;
 }
 
-.course-materials-section .file-item:not(.placeholder-item) > .file-actions {
+.course-materials-section .file-item:not(.placeholder-item) > .file-actions,
+.course-materials-section .file-item:not(.placeholder-item) > .file-item-row > .file-actions {
     flex: 0 0 265px;
     justify-content: flex-end;
 }
 
 @media (max-width: 768px) {
-    .course-materials-section .file-item:not(.placeholder-item) > .file-info {
+    .course-materials-section .file-item:not(.placeholder-item) > .file-info,
+    .course-materials-section .file-item:not(.placeholder-item) > .file-item-row > .file-info {
         grid-template-columns: minmax(0, 1fr);
         grid-template-areas:
             "title"
@@ -1294,7 +1463,8 @@
         margin: 10px 0 0;
     }
 
-    .course-materials-section .file-item:not(.placeholder-item) > .file-actions {
+    .course-materials-section .file-item:not(.placeholder-item) > .file-actions,
+    .course-materials-section .file-item:not(.placeholder-item) > .file-item-row > .file-actions {
         flex: 0 0 auto;
     }
 }
@@ -1321,11 +1491,11 @@
     background-color: var(--primary-color);
     color: white;
     border: none;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     font-size: 16px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.3s ease;
+    transition: all 0.3s var(--bb-ease-reveal);
     min-height: 56px;
 }
 
@@ -1337,6 +1507,16 @@
 
 .upload-file-btn .upload-icon {
     font-size: 20px;
+}
+
+/* The "<- Back" control above the file-upload/paste-content sections
+   (index.html) had no interactive state at all - hovering, focusing, or
+   clicking it looked identical to doing nothing. */
+.btn-text-only:hover,
+.btn-text-only:focus-visible,
+.btn-text-only:active {
+    font-weight: 700;
+    color: var(--text-color, #333);
 }
 
 .input-section {
@@ -1353,7 +1533,7 @@
     letter-spacing: 0.5px;
     background-color: #f8f9fa;
     padding: 8px 12px;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     border-left: 4px solid var(--primary-color);
 }
 
@@ -1361,9 +1541,9 @@
     width: 100%;
     padding: 12px 16px;
     border: 1px solid var(--border-color);
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     font-size: 14px;
-    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    transition: border-color 0.3s var(--bb-ease-reveal), box-shadow 0.3s var(--bb-ease-reveal);
 }
 
 .input-section input[type="url"]:focus {
@@ -1376,9 +1556,9 @@
     width: 100%;
     padding: 12px 16px;
     border: 1px solid var(--border-color);
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     font-size: 14px;
-    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    transition: border-color 0.3s var(--bb-ease-reveal), box-shadow 0.3s var(--bb-ease-reveal);
 }
 
 .input-section input[type="text"]:focus {
@@ -1391,12 +1571,12 @@
     width: 100%;
     padding: 12px 16px;
     border: 1px solid var(--border-color);
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     font-size: 14px;
     font-family: inherit;
     resize: vertical;
     min-height: 120px;
-    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    transition: border-color 0.3s var(--bb-ease-reveal), box-shadow 0.3s var(--bb-ease-reveal);
 }
 
 .input-section textarea:focus {
@@ -1410,7 +1590,7 @@
     margin-top: 12px;
     padding: 12px 16px;
     background-color: #f8f9fa;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     border: 1px solid #e9ecef;
     display: flex;
     justify-content: space-between;
@@ -1438,7 +1618,7 @@
     padding: 0.75rem;
     border-left: 3px solid #007bff;
     margin-bottom: 1rem;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
 }
 
 /* Shared flashcard deck management */
@@ -1456,7 +1636,7 @@
 .flashcard-intro {
     justify-content: space-between;
     padding: 0.9rem;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     background: #f8fafc;
     border-left: 3px solid var(--primary-color);
 }
@@ -1500,12 +1680,16 @@
 .flashcard-generation-controls select {
     width: auto;
     padding: 0.45rem 0.65rem;
+    /* The shorthand above reset padding-right below what the global select
+       chevron (#643) needs - give it room back. */
+    padding-right: 2rem;
 }
 
 /* Opt-out for the LaTeX/SMILES rules added to the generation prompt. */
 .flashcard-chemistry-toggle {
     display: inline-flex;
     align-items: center;
+    min-height: 24px;
     gap: 0.4rem;
     margin: 0;
     font-size: 0.875rem;
@@ -1525,7 +1709,7 @@
 .flashcard-publish-btn,
 .flashcard-unpublish-btn {
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     padding: 0.65rem 0.9rem;
     font-weight: 600;
     cursor: pointer;
@@ -1564,15 +1748,20 @@
     margin-bottom: 0.75rem;
 }
 
-.flashcard-editor-heading h4 {
+.flashcard-editor-heading h4,
+.flashcard-editor-heading h5,
+.flashcard-intro-title,
+.flashcard-card-title {
     margin: 0;
+    font-size: inherit;
+    font-weight: 700;
 }
 
 .flashcard-editor-row {
     padding: 1rem;
     margin-bottom: 0.75rem;
     border: 1px solid #dbe3ec;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     background: white;
 }
 
@@ -1595,7 +1784,7 @@
     margin-top: 0.25rem;
     padding: 0.65rem;
     border: 1px solid #cbd5e1;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     font: inherit;
     resize: vertical;
 }
@@ -1626,7 +1815,7 @@
     color: #1e293b;
     background: #f8fafc;
     border: 1px dashed #94a3b8;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     font-size: 1rem;
     line-height: 1.5;
 }
@@ -1656,19 +1845,19 @@
     margin-bottom: 1.5rem;
     padding: 0.75rem;
     background: #e9ecef;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
 }
 
 .threshold-input {
     width: 60px;
     padding: 0.25rem 0.5rem;
     border: 1px solid #ccc;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     text-align: center;
 }
 
 .threshold-help {
-    color: #6c757d;
+    color: #495057;
     font-size: 0.875rem;
 }
 
@@ -1682,13 +1871,13 @@
     padding: 2rem 1rem;
     color: #6c757d;
     background: #f8f9fa;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     border: 2px dashed #dee2e6;
 }
 
 .question-item {
     border: 1px solid #e1e5e9;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     margin-bottom: 1rem;
     background: white;
     overflow: hidden;
@@ -1705,7 +1894,7 @@
 
 .question-type-badge {
     padding: 0.25rem 0.5rem;
-    border-radius: 12px;
+    border-radius: var(--bb-radius);
     font-size: 0.75rem;
     font-weight: 600;
     text-transform: uppercase;
@@ -1732,42 +1921,9 @@
     color: #495057;
 }
 
-.question-action-buttons {
-    display: flex;
-    gap: 0.5rem;
-    margin-left: auto;
-}
-
-.edit-question-btn,
-.delete-question-btn {
-    color: white;
-    border: none;
-    border-radius: 50%;
-    width: 24px;
-    height: 24px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    font-size: 14px;
-    transition: background-color 0.2s ease;
-}
-
-.edit-question-btn {
-    background: #0d6efd;
-}
-
-.edit-question-btn:hover {
-    background: #0b5ed7;
-}
-
-.delete-question-btn {
-    background: #dc3545;
-}
-
-.delete-question-btn:hover {
-    background: #c82333;
-}
+/* .question-action-buttons/.edit-question-btn/.delete-question-btn:
+   shared definition now lives in components.css, loaded on this page
+   too - this page used to carry its own near-identical copy. */
 
 .question-content {
     padding: 1rem;
@@ -1806,7 +1962,7 @@
 
 .question-learning-objective-value.unassigned {
     background: #f3f4f6;
-    color: #6b7280;
+    color: #4b5563;
 }
 
 .answer-preview {
@@ -1832,7 +1988,7 @@
     font-weight: 600;
     background: #d4edda;
     padding: 0.25rem 0.5rem;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
 }
 
 .assessment-actions {
@@ -1842,49 +1998,15 @@
     flex-wrap: wrap;
 }
 
-.add-question-btn, .generate-ai-btn, .auto-link-btn {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.75rem 1rem;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    font-weight: 500;
-    transition: all 0.2s ease;
-}
-
-.add-question-btn {
-    background-color: #f8f9fa;
-    border: 1px dashed #e0e0e0;
-    color: #666;
-    display: flex;
-    visibility: visible;
-    opacity: 1;
-    width: 100%;
-    justify-content: center;
-}
-
-.auto-link-btn {
-    background: #eff6ff;
-    border: 1px solid #bfdbfe;
-    color: #1d4ed8;
-}
-
-.auto-link-btn:hover {
-    background: #dbeafe;
-}
-
-.auto-link-btn.is-loading,
-.auto-link-btn:disabled {
-    opacity: 0.7;
-    cursor: not-allowed;
-}
+/* .add-question-btn/.generate-ai-btn/.auto-link-btn: shared definition
+   now lives in components.css, loaded on this page too - this page
+   used to carry its own drifted copy (flat purple .generate-ai-btn,
+   raw hex colors instead of --bb-* tokens). */
 
 .learning-objective-note {
     margin: 0.5rem 0 0;
     padding: 0.65rem 0.8rem;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     background: #eff6ff;
     color: #1d4ed8;
     font-size: 0.85rem;
@@ -1893,31 +2015,10 @@
 .edit-learning-objective-question-text {
     margin: 0;
     padding: 0.85rem 1rem;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     background: #f8f9fa;
     color: #333;
     line-height: 1.5;
-}
-
-.add-question-btn:hover {
-    background-color: #f0f0f0;
-    border-color: #999;
-    color: #333;
-}
-
-.generate-ai-btn {
-    background: #6f42c1;
-    color: white;
-}
-
-.generate-ai-btn:hover:not(:disabled) {
-    background: #5a2d91;
-}
-
-.generate-ai-btn:disabled {
-    background: #6c757d;
-    cursor: not-allowed;
-    opacity: 0.6;
 }
 
 .btn-icon {
@@ -1947,8 +2048,13 @@
     width: 100%;
     padding: 0.75rem;
     border: 1px solid #ccc;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     font-size: 1rem;
+}
+
+/* Shared padding above is too tight for the global select chevron (#643). */
+.question-form select {
+    padding-right: 34px;
 }
 
 .question-form select:focus,
@@ -1961,7 +2067,7 @@
 
 .struggle-topic-panel {
     border: 1px solid #d8e0ea;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     background: #f8fafc;
 }
 
@@ -2005,7 +2111,7 @@
     width: auto;
     padding: 0.55rem 0.85rem;
     border: 1px solid #cfd8e3;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     background: #fff;
     color: #344054;
     font-size: 0.95rem;
@@ -2066,8 +2172,8 @@ fieldset.radio-group-fieldset {
     gap: 0.5rem;
     cursor: pointer;
     padding: 0.5rem;
-    border-radius: 4px;
-    transition: background-color 0.2s ease;
+    border-radius: var(--bb-radius);
+    transition: background-color 0.2s var(--bb-ease-reveal);
 }
 
 .radio-option:hover {
@@ -2091,7 +2197,7 @@ fieldset.radio-group-fieldset {
     gap: 0.75rem;
     padding: 0.75rem;
     border: 1px solid #e1e5e9;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     background: #f8f9fa;
     min-width: 0;
 }
@@ -2127,10 +2233,10 @@ fieldset.radio-group-fieldset {
     gap: 1rem;
     padding: 1rem 1.25rem;
     border: 2px solid #e1e5e9;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     background: #ffffff;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: all 0.2s var(--bb-ease-reveal);
     min-height: 56px;
 }
 
@@ -2160,7 +2266,7 @@ fieldset.radio-group-fieldset {
     margin-top: 2rem;
     padding: 1.5rem;
     background: #f8f9fa;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     border: 1px solid #e1e5e9;
 }
 
@@ -2176,12 +2282,12 @@ fieldset.radio-group-fieldset {
     width: 100px;
     padding: 0.75rem;
     border: 2px solid #e1e5e9;
-    border-radius: 6px;
+    border-radius: var(--bb-radius);
     text-align: center;
     font-size: 16px;
     font-weight: 500;
     background: #ffffff;
-    transition: border-color 0.2s ease;
+    transition: border-color 0.2s var(--bb-ease-reveal);
 }
 
 .ai-question-count input:focus {
@@ -2196,21 +2302,52 @@ fieldset.radio-group-fieldset {
     margin-top: 18px;
 } 
 
+/* Duplicate Unit Button (#693) */
+.duplicate-unit-btn {
+    background: white;
+    color: #374151;
+    border: 1px solid #d1d5db;
+    border-radius: var(--bb-radius);
+    padding: 4px 10px;
+    cursor: pointer;
+    font-size: 12px;
+    margin-right: 8px;
+    transition: background-color 0.2s var(--bb-ease-reveal), border-color 0.2s var(--bb-ease-reveal);
+}
+
+.duplicate-unit-btn:hover {
+    background: #f3f4f6;
+    border-color: #9ca3af;
+}
+
+.duplicate-unit-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
 /* Delete Unit Button */
 .delete-unit-btn {
     background: #dc3545;
     color: white;
     border: none;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     padding: 4px 8px;
     cursor: pointer;
     font-size: 12px;
     margin-left: 8px;
-    transition: background-color 0.2s;
+    transition: background-color 0.2s var(--bb-ease-reveal), color 0.15s var(--bb-ease-reveal), transform 0.15s var(--bb-ease-reveal);
 }
 
 .delete-unit-btn:hover {
     background: #c82333;
+}
+
+/* The trash icon button sets its own inline color (red when enabled, gray
+   when disabled), which beats this rule's specificity for `color` unless
+   marked important. Only the enabled state should react to hover (#663). */
+.delete-unit-btn:not(:disabled):hover {
+    color: #a52834 !important;
+    transform: scale(1.15);
 }
 
 .delete-unit-btn .btn-icon {
@@ -2222,7 +2359,7 @@ fieldset.radio-group-fieldset {
     text-align: center;
     padding: 4rem 2rem;
     background: white;
-    border-radius: 12px;
+    border-radius: var(--bb-radius);
     box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
     margin: 2rem 0;
 }
@@ -2245,10 +2382,10 @@ fieldset.radio-group-fieldset {
     background: #2e7d32;
     color: white;
     padding: 1rem 2rem;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     text-decoration: none;
     font-weight: 600;
-    transition: all 0.3s ease;
+    transition: all 0.3s var(--bb-ease-reveal);
 }
 
 .empty-course-state .btn-primary:hover {
@@ -2266,7 +2403,7 @@ fieldset.radio-group-fieldset {
     padding: 3rem 2rem;
     text-align: center;
     background-color: #f8f9fa;
-    border-radius: 8px;
+    border-radius: var(--bb-radius);
     margin: 1rem 0;
 }
 
@@ -2340,7 +2477,7 @@ fieldset.radio-group-fieldset {
     font-size: 0.85rem;
     font-weight: 700;
     cursor: pointer;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color 0.15s var(--bb-ease-reveal), box-shadow 0.15s var(--bb-ease-reveal);
 }
 
 .lms-import-chip:hover,
@@ -2406,7 +2543,9 @@ fieldset.radio-group-fieldset {
     gap: 0.4rem;
     flex: 1;
     min-width: 0;
-    color: #8a939c;
+    /* Upcoming steps: #8a939c on the rail was 3:1; this is 5.7:1. They still
+       read as "not yet" beside the dark current step and green completed ones. */
+    color: #5f666d;
     font-size: 0.8rem;
     font-weight: 700;
 }
@@ -2489,11 +2628,17 @@ fieldset.radio-group-fieldset {
     min-height: 2.5rem;
     padding: 0.55rem 0.65rem;
     border: 1px solid #b7c4d0;
-    border-radius: 6px;
-    background: #fff;
+    border-radius: var(--bb-radius);
+    background-color: #fff;
     color: #222;
     font: inherit;
     font-weight: 400;
+}
+
+/* The shared padding shorthand above is too tight for the chevron added by
+   the global select rule (#643) - give selects (not inputs) more room. */
+.lms-field select {
+    padding-right: 34px;
 }
 
 .optional-label {
@@ -2571,7 +2716,7 @@ fieldset.radio-group-fieldset {
 
 .lms-progress-item[data-state="active"] .lms-progress-icon {
     color: var(--primary-color, #2f6fb0);
-    animation: lms-progress-pulse 1.2s ease-in-out infinite;
+    animation: lms-progress-pulse 1.2s var(--bb-ease-reveal) infinite;
 }
 
 .lms-progress-item[data-state="complete"] {
@@ -2607,7 +2752,7 @@ fieldset.radio-group-fieldset {
     margin-top: 0.9rem;
     padding: 0.75rem 0.85rem;
     border: 1px solid #d9e0e7;
-    border-radius: 0.4rem;
+    border-radius: var(--bb-radius);
     background: #f8fafc;
     color: #394654;
     font-size: 0.8rem;
@@ -2686,7 +2831,7 @@ fieldset.radio-group-fieldset {
 
 .lms-token-paths code {
     padding: 0.05rem 0.3rem;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     background: #eef2f6;
     font-size: 0.85em;
 }
@@ -2718,9 +2863,79 @@ fieldset.radio-group-fieldset {
     margin: 0 0 1rem;
     padding: 0.6rem 0.8rem;
     border-left: 3px solid #d9a441;
-    border-radius: 4px;
+    border-radius: var(--bb-radius);
     background: #fffaf2;
     color: #5b4a2e;
     font-size: 0.86rem;
     line-height: 1.5;
+}
+
+/* Custom tooltip (#661): small icon buttons (unit reorder arrows) need an
+   immediately-visible hover hint, not the browser's slow/plain native
+   title tooltip. Sized for a short one-line label, unlike the wider
+   variant in home.css. */
+.tooltip {
+    position: relative;
+    cursor: pointer;
+}
+
+.tooltip::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: 125%;
+    left: 50%;
+    transform: translateX(-50%);
+    background-color: var(--bb-ink, #1f2937);
+    color: #fff;
+    padding: 4px 8px;
+    border-radius: var(--bb-radius);
+    font-size: 0.78rem;
+    white-space: nowrap;
+    text-align: center;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.15s ease, visibility 0.15s ease;
+    z-index: 1000;
+    pointer-events: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    font-weight: normal;
+    line-height: 1.3;
+}
+
+.tooltip::before {
+    content: '';
+    position: absolute;
+    bottom: 115%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-top-color: var(--bb-ink, #1f2937);
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.15s ease, visibility 0.15s ease;
+    z-index: 1000;
+}
+
+.tooltip:not(:disabled):hover::after,
+.tooltip:not(:disabled):hover::before,
+.tooltip:focus-visible::after,
+.tooltip:focus-visible::before {
+    visibility: visible;
+    opacity: 1;
+}
+
+/* The unit reorder arrows sit right at the top edge of .accordion-container,
+   which has overflow:hidden for its rounded corners. An upward-opening
+   tooltip on the first unit has nowhere to go and gets clipped off, so show
+   these specific tooltips below the button instead. */
+.unit-move-btn.tooltip::after {
+    bottom: auto;
+    top: 125%;
+}
+
+.unit-move-btn.tooltip::before {
+    bottom: auto;
+    top: 115%;
+    border-top-color: transparent;
+    border-bottom-color: var(--bb-ink, #1f2937);
 }

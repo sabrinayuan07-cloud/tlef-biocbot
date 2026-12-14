@@ -59,9 +59,13 @@
     border: 1px solid var(--bb-ink-16);
     border-radius: 6px;
     font-size: var(--bb-text-card-body);
-    background: var(--card-bg, #ffffff);
+    /* background-color, not background shorthand - the latter resets
+       background-image too, silently dropping the global select chevron
+       (#643). */
+    background-color: var(--card-bg, #ffffff);
     color: var(--bb-ink);
     cursor: pointer;
+    padding-right: 34px;
 }
 
 .filter-group select:focus {

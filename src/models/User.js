@@ -10,6 +10,8 @@ const StruggleActivity = require('./StruggleActivity');
 const PersistenceTopic = require('./PersistenceTopic');
 const { applyAccessState, normalizeEmail } = require('../services/authorization');
 const { createId } = require('../services/id');
+const { publishEvent } = require('../services/events');
+const { isPreviewUserId } = require('../services/previewSession');
 
 /**
  * User Schema Structure:
@@ -223,12 +225,14 @@ async function authenticateUser(db, username, password) {
     const collection = getUsersCollection(db);
     const normalizedUsername = normalizeEmail(username) || username;
     
-    // Find user by username or email
+    // Find a local account by username or email. A CWL account may share
+    // the email, so it is left out here rather than refused after the lookup.
     const user = await collection.findOne({
         $or: [
             { username: username },
             { email: normalizedUsername }
         ],
+        authProvider: 'basic',
         isActive: true
     });
     
@@ -239,24 +243,23 @@ async function authenticateUser(db, username, password) {
         };
     }
     
-    // A basic-auth account without a stored hash is malformed and must fail
-    // closed. Otherwise the missing hash would skip password verification and
-    // accept any supplied password.
-    if (user.authProvider === 'basic') {
-        if (!user.passwordHash) {
-            return {
-                success: false,
-                error: 'Invalid username or password'
-            };
-        }
+    // Only a local ('basic') account signs in with a password here, and only
+    // when it has a stored hash. A CWL account, or a roster placeholder
+    // waiting for its first CWL sign-in, has no local password, so it is
+    // refused with the same message as a wrong password.
+    if (user.authProvider !== 'basic' || !user.passwordHash) {
+        return {
+            success: false,
+            error: 'Invalid username or password'
+        };
+    }
 
-        const isValidPassword = await bcrypt.compare(password, user.passwordHash);
-        if (!isValidPassword) {
-            return {
-                success: false,
-                error: 'Invalid username or password'
-            };
-        }
+    const isValidPassword = await bcrypt.compare(password, user.passwordHash);
+    if (!isValidPassword) {
+        return {
+            success: false,
+            error: 'Invalid username or password'
+        };
     }
     
     // Update last login
@@ -460,7 +463,7 @@ async function createOrGetSAMLUser(db, samlData) {
         // If PUID is provided but not yet stored (migration case), save it now
         if (samlData.puid && !existingUser.puid) {
             updateFields.puid = samlData.puid;
-            console.log(`Updating existing user ${existingUser.userId} with PUID: ${samlData.puid}`);
+            console.log(`Storing PUID on existing user ${existingUser.userId}`);
         }
 
         if (samlData.samlId && !existingUser.samlId) {
@@ -533,7 +536,7 @@ async function createOrGetSAMLUser(db, samlData) {
         email: normalizedEmail,
         passwordHash: null, // No password for SAML users
         role: samlData.role || 'student', // Default to student, can be updated
-        displayName: samlData.displayName || samlData.username,
+        displayName: samlData.displayName || samlData.username || normalizedEmail,
         authProvider: 'saml',
         samlId: samlData.samlId || null,
         puid: samlData.puid || null, // Store PUID for CWL users
@@ -554,7 +557,7 @@ async function createOrGetSAMLUser(db, samlData) {
     
     const result = await collection.insertOne(user);
     
-    console.log(`SAML user created: ${userId} (${user.role})${samlData.puid ? ` with PUID: ${samlData.puid}` : ''}`);
+    console.log(`SAML user created: ${userId} (${user.role})`);
     
     return {
         success: true,
@@ -781,15 +784,18 @@ async function updateUserStruggleState(db, userId, struggleData, courseId = null
             timestamp: now
         });
 
-        console.log(`💾 [DB] Persisted Active state for ${studentName} - Topic: ${normalizedTopic}`);
+        console.log(`💾 [DB] Persisted Active state for ${user.userId}`);
+
+        publishStruggleChange('struggle.topic.activated', user, activeCourseId, normalizedTopic);
     }
 
-    // Persist changes
+    // Persist changes. struggleState is encrypted as one value, so it is written
+    // whole: an update cannot address a path inside it.
     await collection.updateOne(
         { userId },
         { 
             $set: { 
-                'struggleState.topics': topics,
+                struggleState: { ...(user.struggleState || {}), topics },
                 updatedAt: now
             }
         }
@@ -821,34 +827,36 @@ async function resetUserStruggleState(db, userId, topic, courseId = null) {
     const studentName = user.displayName || user.username || 'Unknown Student';
     const activeCourseId = courseId || user.preferences?.courseId || null;
 
-    let updateOp = {};
+    const existingTopics = user.struggleState?.topics || [];
     let topicsToReset = []; // Track which topics were reset
+    let remainingTopics = [];
     
     if (topic === 'ALL') {
         // Get all active topics before clearing
-        topicsToReset = user.struggleState?.topics || [];
-        
-        updateOp.$set = { 
-            'struggleState.topics': [],
-            updatedAt: now
-        };
+        topicsToReset = existingTopics;
     } else {
         // Find the specific topic before removing
         const normalizedTopic = topic.toLowerCase().trim();
-        const existingTopic = user.struggleState?.topics?.find(t => t.topic === normalizedTopic);
+        const existingTopic = existingTopics.find(t => t.topic === normalizedTopic);
         
         if (existingTopic) {
             topicsToReset = [existingTopic];
         }
         
         // Remove specific topic
-        updateOp.$pull = { 'struggleState.topics': { topic: normalizedTopic } };
-        updateOp.$set = { updatedAt: now };
+        remainingTopics = existingTopics.filter(t => t.topic !== normalizedTopic);
     }
 
-    const result = await collection.updateOne(
+    // struggleState is encrypted as one value, so it is written whole: an update
+    // cannot $pull from a path inside it.
+    await collection.updateOne(
         { userId },
-        updateOp
+        {
+            $set: {
+                struggleState: { ...(user.struggleState || {}), topics: remainingTopics },
+                updatedAt: now
+            }
+        }
     );
     
     // Persist to MongoDB for each topic that was reset (deactivated)
@@ -864,9 +872,35 @@ async function resetUserStruggleState(db, userId, topic, courseId = null) {
                 timestamp: now
             });
             
-            console.log(`💾 [DB] Persisted Inactive state for ${studentName} - Topic: ${topicObj.topic}`);
+            console.log(`💾 [DB] Persisted Inactive state for ${user.userId}`);
+
+            publishStruggleChange('struggle.topic.cleared', user, activeCourseId, topicObj.topic);
         }
     }
 
     return { success: true };
+}
+
+/**
+ * Announce a struggle change, next to the struggleActivity row that records it
+ * (the pub/sub toolkit's rung 3). One event per row: an `Active` row is
+ * struggle.topic.activated, and each `Inactive` row a reset writes is
+ * struggle.topic.cleared. Both are sensitive, so a listener on everything
+ * doesn't get them unless it asks. Super Chat's own per-message rows
+ * (routes/studentSuperCourse.js) don't publish.
+ *
+ * It never throws, so the row and the rest of the update are as before.
+ *
+ * @param {string} type - struggle.topic.activated or struggle.topic.cleared
+ * @param {Object} user - The user document (its pseudonymous userId only)
+ * @param {string|null} courseId - The course the row names, if any
+ * @param {string} topic - The topic the row names
+ */
+function publishStruggleChange(type, user, courseId, topic) {
+    publishEvent(type, {
+        user: user.userId,
+        ...(courseId ? { course: courseId } : {}),
+        preview: user.isPreview === true || isPreviewUserId(user.userId),
+        data: { topic }
+    });
 }

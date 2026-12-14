@@ -114,16 +114,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             toggleSection(header, e);
         });
         
-        // Make sure toggle icon matches initial state
-        const sectionContent = header.nextElementSibling;
-        const toggleIcon = header.querySelector('.toggle-section');
-        if (sectionContent && toggleIcon) {
-            if (sectionContent.classList.contains('collapsed')) {
-                toggleIcon.textContent = '▶';
-            } else {
-                toggleIcon.textContent = '▼';
-            }
-        }
+        // Make sure the toggle's caret and aria-expanded match the initial state
+        syncSectionToggle(header);
     });
 
 // Unit Management Functions
@@ -179,6 +171,125 @@ async function addNewUnit() {
     }
 }
 
+// Duplicate Unit Modal Logic (#693)
+let unitToDuplicate = null;
+
+/**
+ * Open the duplicate-unit modal, with a dropdown for where the new unit
+ * should land, built from the course's current unit order.
+ * @param {string} unitName - Stable internal unit name to duplicate
+ */
+function openDuplicateUnitModal(unitName) {
+    if (window.event) {
+        window.event.stopPropagation();
+    }
+
+    unitToDuplicate = unitName;
+    const modal = document.getElementById('duplicate-unit-modal');
+    const sourceNameDisplay = document.getElementById('duplicate-unit-source-name');
+    const positionSelect = document.getElementById('duplicate-unit-position-select');
+
+    const lectures = Array.isArray(window.currentCourseData?.lectures) ? window.currentCourseData.lectures : [];
+    // unitName is the stable internal name (how every route looks a unit up,
+    // and how the modal tracks which one to duplicate) - the instructor-
+    // facing title is displayName once a unit's been renamed, so show that
+    // here instead of leaking the internal name into the modal's copy.
+    const sourceLecture = lectures.find(lecture => lecture.name === unitName);
+    const sourceLabel = sourceLecture?.displayName || unitName;
+
+    if (sourceNameDisplay) sourceNameDisplay.textContent = sourceLabel;
+
+    if (positionSelect) {
+        positionSelect.innerHTML = '';
+
+        const firstOption = document.createElement('option');
+        firstOption.value = '';
+        firstOption.textContent = 'At the beginning';
+        positionSelect.appendChild(firstOption);
+
+        lectures.forEach(lecture => {
+            const option = document.createElement('option');
+            option.value = lecture.name;
+            option.textContent = `After ${lecture.displayName || lecture.name}`;
+            positionSelect.appendChild(option);
+        });
+
+        // Default to the end of the list, matching where a plain "Add New Unit" lands.
+        if (lectures.length > 0) {
+            positionSelect.value = lectures[lectures.length - 1].name;
+        }
+    }
+
+    if (modal) {
+        modal.style.display = '';
+        modal.classList.add('show');
+        a11yModal.open(modal, { onRequestClose: closeDuplicateUnitModal });
+    }
+}
+
+function closeDuplicateUnitModal() {
+    unitToDuplicate = null;
+    const modal = document.getElementById('duplicate-unit-modal');
+    if (modal) {
+        a11yModal.close(modal);
+        modal.classList.remove('show');
+        modal.style.display = 'none';
+    }
+}
+
+/**
+ * Duplicate a unit's learning objectives, pass threshold, and assessment
+ * questions into a new unit, placed where the modal's dropdown says.
+ * Materials/documents are intentionally left out - they're real uploaded
+ * files with a Qdrant vector index, not "settings", so re-copying them
+ * isn't part of this.
+ */
+async function confirmDuplicateUnit() {
+    if (!unitToDuplicate) return;
+
+    const confirmBtn = document.getElementById('confirm-duplicate-unit-btn');
+    const positionSelect = document.getElementById('duplicate-unit-position-select');
+    // aria-busy, not disabled - disabling a focused button drops focus to
+    // the page immediately, and if the request then fails, re-enabling it
+    // afterward doesn't bring focus back. aria-busy keeps it focusable and
+    // still guards against a second click while one is in flight.
+    if (confirmBtn) {
+        if (confirmBtn.getAttribute('aria-busy') === 'true') return;
+        confirmBtn.setAttribute('aria-busy', 'true');
+        confirmBtn.textContent = 'Duplicating...';
+    }
+
+    try {
+        const courseId = await getCurrentCourseId();
+        const instructorId = getCurrentInstructorId();
+        const insertAfterUnitName = positionSelect ? positionSelect.value : undefined;
+
+        const response = await fetch(`/api/courses/${courseId}/units/${encodeURIComponent(unitToDuplicate)}/duplicate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ instructorId, insertAfterUnitName })
+        });
+
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.success) {
+            throw new Error(result.message || 'Failed to duplicate unit');
+        }
+
+        showNotification(result.message, 'success');
+        closeDuplicateUnitModal();
+        window.pendingFocusUnitName = result?.data?.unit?.name || null;
+        await loadSpecificCourse(courseId);
+    } catch (error) {
+        console.error('Error duplicating unit:', error);
+        showNotification('Failed to duplicate unit: ' + error.message, 'error');
+    } finally {
+        if (confirmBtn) {
+            confirmBtn.removeAttribute('aria-busy');
+            confirmBtn.textContent = 'Duplicate';
+        }
+    }
+}
+
 /**
  * Move a unit one slot up or down in the course.
  * @param {string} unitName - Stable internal unit name
@@ -186,6 +297,11 @@ async function addNewUnit() {
  */
 async function moveUnit(unitName, direction) {
     const moveButtons = document.querySelectorAll('.unit-move-btn');
+    // Disabling the pressed button (below) and then rebuilding the unit list
+    // would both throw keyboard focus away. Note which button was used so the
+    // re-render can put focus back on it (see restoreUnitFocus).
+    const pressedButtonId = `unit-move-${direction}-${unitName.toLowerCase().replace(/\s+/g, '-')}`;
+    const hadFocus = document.activeElement && document.activeElement.id === pressedButtonId;
     moveButtons.forEach(button => { button.disabled = true; });
 
     try {
@@ -206,12 +322,21 @@ async function moveUnit(unitName, direction) {
         }
 
         window.pendingFocusUnitName = unitName;
+        if (hadFocus) window.pendingFocusId = pressedButtonId;
         showNotification(result.message, 'success');
         await loadSpecificCourse(courseId);
     } catch (error) {
         console.error('Error moving unit:', error);
         showNotification('Failed to move unit: ' + error.message, 'error');
-        moveButtons.forEach(button => { button.disabled = false; });
+        // Restore each button to the state it was rendered in (the first unit
+        // cannot move up, the last cannot move down), then give focus back.
+        const items = Array.from(document.querySelectorAll('.accordion-item[data-unit-name]'));
+        items.forEach((item, index) => {
+            const [up, down] = item.querySelectorAll('.unit-move-btn');
+            if (up) up.disabled = index === 0;
+            if (down) down.disabled = index === items.length - 1;
+        });
+        if (hadFocus) document.getElementById(pressedButtonId)?.focus();
     }
 }
 
@@ -282,9 +407,17 @@ async function confirmDeleteUnit() {
         }
 
         showNotification(result.message, 'success');
-        
+
+        // Closing the modal hands focus back to the Delete button of a unit
+        // that is about to disappear. Point the re-render at the neighbouring
+        // unit instead (or at "Add New Unit") so focus is not lost.
+        const deletedItem = document.querySelector(`.accordion-item[data-unit-name="${unitToDelete}"]`);
+        const neighbour = deletedItem?.nextElementSibling || deletedItem?.previousElementSibling;
+        const nextFocusId = neighbour?.querySelector('.accordion-trigger')?.id || 'add-unit-btn';
+
         closeDeleteUnitModal();
-        
+        window.pendingFocusId = nextFocusId;
+
         // Reload course data
         await loadSpecificCourse(courseId);
         
@@ -305,6 +438,9 @@ window.moveUnit = moveUnit;
 window.openDeleteUnitModal = openDeleteUnitModal;
 window.closeDeleteUnitModal = closeDeleteUnitModal;
 window.confirmDeleteUnit = confirmDeleteUnit;
+window.openDuplicateUnitModal = openDuplicateUnitModal;
+window.closeDuplicateUnitModal = closeDuplicateUnitModal;
+window.confirmDuplicateUnit = confirmDuplicateUnit;
 
     
     // Load the saved publish status from the database

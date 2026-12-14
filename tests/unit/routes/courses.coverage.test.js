@@ -206,7 +206,7 @@ describe('unhappy-path contracts', () => {
 
     test('model failure responses are preserved for TA and enrollment mutations', async () => {
         const add = jest.spyOn(CourseModel, 'addTAToCourse').mockResolvedValueOnce({ success: false, error: 'no course' });
-        let res = await request(app({ db: memoryDb({}), user: instructor })).post('/C1/tas').send({ taId: 't1' });
+        let res = await request(app({ db: memoryDb({ courses: [{ courseId: 'C1', instructorId: 'i1' }] }), user: instructor })).post('/C1/tas').send({ taId: 't1' });
         expect(res.status).toBe(400);
         expect(res.body.message).toBe('no course');
         add.mockRestore();
@@ -276,7 +276,6 @@ describe('remaining public validation and role branches', () => {
         expect((await request(app({ db: null, user: instructor })).get('/available/joinable')).status).toBe(503);
         const broken = { collection: () => { throw new Error('boom'); } };
         expect((await request(app({ db: broken, user: instructor })).delete('/C1?instructorId=i1')).status).toBe(500);
-        expect((await request(app({ db: broken })).post('/course-materials/confirm').send({ week: 'U', instructorId: 'i1' })).status).toBe(500);
         expect((await request(app({ db: broken })).get('/available/all')).status).toBe(500);
         expect((await request(app({ db: broken, user: instructor })).post('/C1/remove-document').send({ documentId: 'd', instructorId: 'i1' })).status).toBe(500);
     });
@@ -531,9 +530,6 @@ describe('last-mile edge and exception coverage', () => {
             updateOne: jest.fn(async () => { throw new Error('retrieval exploded'); }),
         }) };
         expect((await request(app({ db: retrievalDb, user: instructor })).put('/C1/retrieval-mode').send({ isAdditiveRetrieval: true })).status).toBe(500);
-
-        const db = memoryDb({ courses: [{ ...course, lectures: [{ name: 'Different Unit' }] }] });
-        expect((await request(app({ db })).post('/course-materials/confirm').send({ week: 'Missing Unit', instructorId: 'i1' })).status).toBe(404);
     });
 
     test('TA join model failure and removal role update are observable', async () => {
@@ -588,5 +584,138 @@ describe('last-mile edge and exception coverage', () => {
         const res = await request(app({ db, user: instructor })).delete('/C1/tas/t1');
         expect(res.status).toBe(200);
         expect((await db.collection('users').findOne({ userId: 't1' })).role).toBe('ta');
+    });
+});
+
+describe('POST /:courseId/units/:unitName/duplicate', () => {
+    const sourceUnit = {
+        name: 'Unit 1',
+        displayName: 'Week 1: Intro',
+        isPublished: true,
+        learningObjectives: ['Explain X'],
+        passThreshold: 3,
+        documents: [{ documentId: 'd1' }],
+        assessmentQuestions: [{ questionId: 'q1', prompt: 'What is X?' }],
+    };
+    const course = {
+        courseId: 'C1', courseName: 'Course', instructorId: 'i1', instructors: ['i1'], tas: ['t1'],
+        courseStructure: { totalUnits: 1 }, lectures: [sourceUnit],
+    };
+
+    test('student is denied', async () => {
+        const db = memoryDb({ courses: [course] });
+        const res = await request(app({ db, user: student })).post('/C1/units/Unit%201/duplicate').send({ instructorId: 'i1' });
+        expect(res.status).toBe(403);
+    });
+
+    test('instructor of a different course is denied', async () => {
+        const db = memoryDb({ courses: [{ ...course, instructorId: 'i2', instructors: ['i2'] }] });
+        const res = await request(app({ db, user: instructor })).post('/C1/units/Unit%201/duplicate').send({ instructorId: 'i1' });
+        expect(res.status).toBe(403);
+    });
+
+    test('TA with materials but not questions is denied', async () => {
+        const db = memoryDb({
+            courses: [{
+                ...course,
+                taPermissionsMigrated: true,
+                taPermissions: { t1: { materials: true, questions: false, flags: false, roster: false, transcripts: false, settings: false } },
+            }],
+        });
+        const res = await request(app({ db, user: ta })).post('/C1/units/Unit%201/duplicate').send({ instructorId: 'i1' });
+        expect(res.status).toBe(403);
+    });
+
+    test('missing source unit returns 404', async () => {
+        const db = memoryDb({ courses: [course] });
+        const res = await request(app({ db, user: instructor })).post('/C1/units/No%20Such%20Unit/duplicate').send({ instructorId: 'i1' });
+        expect(res.status).toBe(404);
+    });
+
+    test('missing course is denied before the course-not-found check runs', async () => {
+        // The permission check runs before the course lookup (same ordering
+        // as POST /:courseId/units), so a missing course surfaces as 403,
+        // not 404.
+        const db = memoryDb({ courses: [] });
+        const res = await request(app({ db, user: instructor })).post('/C1/units/Unit%201/duplicate').send({ instructorId: 'i1' });
+        expect(res.status).toBe(403);
+    });
+
+    test('missing instructorId returns 400', async () => {
+        const db = memoryDb({ courses: [course] });
+        const res = await request(app({ db, user: instructor })).post('/C1/units/Unit%201/duplicate').send({});
+        expect(res.status).toBe(400);
+    });
+
+    test('missing DB returns 503', async () => {
+        const res = await request(app({ db: null, user: instructor })).post('/C1/units/Unit%201/duplicate').send({ instructorId: 'i1' });
+        expect(res.status).toBe(503);
+    });
+
+    test('creates a new unit with a plain numbered name, a "Duplicate of" displayName, and copied settings but no documents', async () => {
+        const db = memoryDb({ courses: [course] });
+        const res = await request(app({ db, user: instructor })).post('/C1/units/Unit%201/duplicate').send({ instructorId: 'i1' });
+        expect(res.status).toBe(200);
+        expect(res.body.data.unit).toMatchObject({
+            name: 'Unit 2',
+            displayName: 'Duplicate of Week 1: Intro',
+            isPublished: false,
+            learningObjectives: ['Explain X'],
+            passThreshold: 3,
+            documents: [],
+        });
+        expect(res.body.data.unit.assessmentQuestions).toHaveLength(1);
+        expect(res.body.data.unit.assessmentQuestions[0].questionId).not.toBe('q1');
+        expect(res.body.data.unit.assessmentQuestions[0].prompt).toBe('What is X?');
+
+        const stored = await db.collection('courses').findOne({ courseId: 'C1' });
+        expect(stored.lectures).toHaveLength(2);
+        expect(stored.courseStructure.totalUnits).toBe(2);
+    });
+
+    test('appends a counter to displayName when "Duplicate of X" is already taken', async () => {
+        const db = memoryDb({
+            courses: [{
+                ...course,
+                lectures: [sourceUnit, { name: 'Unit 2', displayName: 'Duplicate of Week 1: Intro' }],
+                courseStructure: { totalUnits: 2 },
+            }],
+        });
+        const res = await request(app({ db, user: instructor })).post('/C1/units/Unit%201/duplicate').send({ instructorId: 'i1' });
+        expect(res.status).toBe(200);
+        expect(res.body.data.unit.displayName).toBe('Duplicate of Week 1: Intro (2)');
+        expect(res.body.data.unit.name).toBe('Unit 3');
+    });
+
+    test('insertAfterUnitName places the duplicate right after the named unit', async () => {
+        const db = memoryDb({
+            courses: [{
+                ...course,
+                lectures: [sourceUnit, { name: 'Unit 2', displayName: 'Week 2' }],
+                courseStructure: { totalUnits: 2 },
+            }],
+        });
+        const res = await request(app({ db, user: instructor }))
+            .post('/C1/units/Unit%201/duplicate')
+            .send({ instructorId: 'i1', insertAfterUnitName: 'Unit 1' });
+        expect(res.status).toBe(200);
+        const stored = await db.collection('courses').findOne({ courseId: 'C1' });
+        expect(stored.lectures.map(l => l.name)).toEqual(['Unit 1', 'Unit 3', 'Unit 2']);
+    });
+
+    test('insertAfterUnitName of "" places the duplicate first', async () => {
+        const db = memoryDb({ courses: [course] });
+        const res = await request(app({ db, user: instructor }))
+            .post('/C1/units/Unit%201/duplicate')
+            .send({ instructorId: 'i1', insertAfterUnitName: '' });
+        expect(res.status).toBe(200);
+        const stored = await db.collection('courses').findOne({ courseId: 'C1' });
+        expect(stored.lectures.map(l => l.name)).toEqual(['Unit 2', 'Unit 1']);
+    });
+
+    test('database exception returns 500', async () => {
+        const broken = { collection: () => { throw new Error('boom'); } };
+        const res = await request(app({ db: broken, user: instructor })).post('/C1/units/Unit%201/duplicate').send({ instructorId: 'i1' });
+        expect(res.status).toBe(500);
     });
 });

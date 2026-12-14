@@ -53,7 +53,7 @@ function weeklyStruggleEndpoint(weeks) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-    // Two racers can start the page: the auth:ready event and a 500ms fallback
+    // Two racers can start the page: the auth.ready event and a 500ms fallback
     // timer. When auth resolves in under 500ms — the common case — both fire, so
     // initializeHomePage() must guard against running twice. A second run
     // re-registers every listener and re-enters setSelectedCourse(), whose
@@ -80,20 +80,19 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Try initializing immediately if auth is already ready
     if (!tryInitialize()) {
-        // Wait for auth:ready event if auth hasn't loaded yet
-        // Use a one-time listener
-        const authReadyHandler = function() {
+        // Wait for the auth.ready event if auth hasn't loaded yet, and stop
+        // listening once the page has started
+        const stopWaitingForAuth = BiocbotEvents.subscribe('auth.ready', () => {
             if (tryInitialize()) {
-                document.removeEventListener('auth:ready', authReadyHandler);
+                stopWaitingForAuth();
             }
-        };
-        document.addEventListener('auth:ready', authReadyHandler);
+        });
 
         // Fallback: try initializing after a short delay if event doesn't fire
         initFallbackTimer = setTimeout(() => {
             initFallbackTimer = null;
             if (tryInitialize()) {
-                document.removeEventListener('auth:ready', authReadyHandler);
+                stopWaitingForAuth();
             }
         }, 500);
     }
@@ -1640,7 +1639,7 @@ function renderWeeklyStruggleTooltip(context) {
  * @param {string} message - Info message
  */
 function showInfoMessage(message) {
-    showNotificationMessage(message, 'info');
+    showNotification(message, 'info');
 }
 
 /**
@@ -1648,7 +1647,7 @@ function showInfoMessage(message) {
  * @param {string} message - Error message
  */
 function showErrorMessage(message) {
-    showNotificationMessage(message, 'error');
+    showNotification(message, 'error');
 }
 
 /**
@@ -1656,43 +1655,7 @@ function showErrorMessage(message) {
  * @param {string} message - Success message
  */
 function showSuccessMessage(message) {
-    showNotificationMessage(message, 'success');
-}
-
-function getNotificationContainer() {
-    let container = document.querySelector('.notification-container');
-    if (!container) {
-        container = document.createElement('div');
-        container.className = 'notification-container';
-        document.body.appendChild(container);
-    }
-
-    return container;
-}
-
-function showNotificationMessage(message, type) {
-    const notification = document.createElement('div');
-    notification.className = `notification ${type}`;
-
-    const messageSpan = document.createElement('span');
-    messageSpan.textContent = message;
-
-    const closeButton = document.createElement('button');
-    closeButton.className = 'notification-close';
-    closeButton.type = 'button';
-    closeButton.textContent = '×';
-    closeButton.addEventListener('click', () => notification.remove());
-
-    notification.appendChild(messageSpan);
-    notification.appendChild(closeButton);
-
-    getNotificationContainer().appendChild(notification);
-
-    setTimeout(() => {
-        if (notification.parentElement) {
-            notification.remove();
-        }
-    }, 5000);
+    showNotification(message, 'success');
 }
 
 function animateFieldError(input) {
@@ -1703,6 +1666,26 @@ function animateFieldError(input) {
     input.classList.remove('field-error-shake');
     void input.offsetWidth;
     input.classList.add('field-error-shake');
+}
+
+/**
+ * When a duplicate-topic-name check fails, briefly flash + nudge the
+ * existing topic's chip so the instructor can see where it already lives
+ * (#685), alongside the "already exists" notification.
+ * @param {number} index - Index of the existing topic in the approved-topics array
+ */
+function highlightExistingTopicChip(index) {
+    const section = document.getElementById('approved-topics-section');
+    if (section) section.classList.remove('section-collapsed');
+
+    const chip = document.querySelector(`.approved-topic-chip[data-index="${index}"]`);
+    if (!chip) return;
+
+    chip.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    chip.classList.remove('topic-chip-highlight-flash');
+    void chip.offsetWidth; // force reflow so the animation restarts if triggered again
+    chip.classList.add('topic-chip-highlight-flash');
+    setTimeout(() => chip.classList.remove('topic-chip-highlight-flash'), 1800);
 }
 
 function setJoinCourseCodeFeedback(message) {
@@ -2723,8 +2706,8 @@ function renderApprovedGlobalTopics(topics, courseId) {
     // Build editable chips
     const chips = cleanTopics.map((topicEntry, index) => {
         const unitBadge = topicEntry.unitId
-            ? `<span class="topic-unit-badge mapped">${escapeHtml(topicEntry.unitId)}</span>`
-            : '<span class="topic-unit-badge unassigned">Unassigned</span>';
+            ? `<button type="button" class="topic-unit-badge-btn mapped" title="Click to reassign this topic's unit">${escapeHtml(topicEntry.unitId)}</button>`
+            : '<button type="button" class="topic-unit-badge-btn unassigned" title="Click to assign this topic to a unit">Unassigned</button>';
 
         return `
         <span class="approved-topic-chip" data-index="${index}" data-topic="${escapeHtml(topicEntry.topic)}">
@@ -2762,6 +2745,14 @@ function renderApprovedGlobalTopics(topics, courseId) {
             <span class="approved-topics-hint">Double-click a topic to edit it</span>
         </div>
     `;
+
+    container.querySelectorAll('.topic-unit-badge-btn').forEach((badgeBtn) => {
+        badgeBtn.addEventListener('click', (event) => {
+            event.stopPropagation();
+            const topic = badgeBtn.closest('.approved-topic-chip')?.dataset.topic;
+            if (topic) openTopicUnitAssignmentModal(topic);
+        });
+    });
 
     const newTopicUnitSelect = container.querySelector('#new-topic-unit-select');
     if (newTopicUnitSelect) {
@@ -2826,8 +2817,10 @@ async function addApprovedTopic() {
     const topics = window.courseApprovedTopicDetails || [];
 
     // Check for duplicates (case-insensitive)
-    if (topics.some(t => t.topic.toLowerCase() === value.toLowerCase())) {
+    const duplicateIndex = topics.findIndex(t => t.topic.toLowerCase() === value.toLowerCase());
+    if (duplicateIndex !== -1) {
         showErrorMessage('This topic already exists.');
+        highlightExistingTopicChip(duplicateIndex);
         input.focus();
         input.select();
         return;
@@ -2875,7 +2868,8 @@ async function removeApprovedTopic(index) {
     const removedTopic = topics[index];
     const removedLabel = removedTopic.topic;
 
-    if (!confirm(`Remove the topic "${removedLabel}"?`)) return;
+    // Design-system confirm dialog (#759) instead of the native browser one.
+    if (!(await confirmDialog(`Remove the topic "${removedLabel}"?`, { title: 'Remove this topic?', confirmLabel: 'Remove', danger: true }))) return;
 
     topics.splice(index, 1);
     setApprovedTopicGlobals(getSelectedCourseId(), topics);
@@ -2965,8 +2959,10 @@ async function commitEditTopic(chip, index, newValue) {
     }
 
     // Check for duplicates
-    if (topics.some((t, i) => i !== index && t.topic.toLowerCase() === newValue.toLowerCase())) {
+    const duplicateIndex = topics.findIndex((t, i) => i !== index && t.topic.toLowerCase() === newValue.toLowerCase());
+    if (duplicateIndex !== -1) {
         showErrorMessage('A topic with that name already exists.');
+        highlightExistingTopicChip(duplicateIndex);
         cancelEditTopic(chip, oldValue);
         return;
     }
@@ -3146,9 +3142,7 @@ function ensureTopicUnitAssignmentModal() {
             </div>
             <div class="topic-unit-modal-body">
                 <p class="topic-unit-modal-topic" id="topic-unit-modal-topic"></p>
-                <label for="topic-unit-select">Unit</label>
-                <select id="topic-unit-select" class="topic-unit-select"></select>
-                <p class="topic-unit-modal-hint">This uses the stable unit name, such as Unit 1, not the renamed display title.</p>
+                <select id="topic-unit-select" class="topic-unit-select" aria-label="Unit"></select>
             </div>
             <div class="topic-unit-modal-actions">
                 <button type="button" class="approved-topic-add-btn secondary" id="topic-unit-cancel-btn">Cancel</button>

@@ -14,6 +14,7 @@
     
     <link rel="stylesheet" href="../styles/style.css">
     <link rel="stylesheet" href="../styles/home.css">
+    <link rel="stylesheet" href="../styles/confirm-dialog.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
 <body class="instructor-app">
@@ -82,16 +83,25 @@
                             <button class="action-btn secondary" id="change-course-btn">Change Course</button>
                         </div>
                         <div class="course-selector" id="course-selector" style="display: none;">
-                            <label for="course-select-dropdown">Select One of Your Courses:</label>
-                            <select id="course-select-dropdown" class="course-select-dropdown">
-                                <option value="">Choose a course...</option>
-                            </select>
+                            <div class="course-select-pair">
+                                <div class="course-select-row">
+                                    <label for="course-select-dropdown">Select One of Your Courses:</label>
+                                    <select id="course-select-dropdown" class="course-select-dropdown">
+                                        <option value="">Choose a course...</option>
+                                    </select>
+                                </div>
 
-                            <div style="margin-top: 18px;">
-                                <label for="join-course-select-dropdown">Join Another Course:</label>
-                                <select id="join-course-select-dropdown" class="course-select-dropdown">
-                                    <option value="">Choose a course to join...</option>
-                                </select>
+                                <div class="course-select-row">
+                                    <label for="join-course-select-dropdown">Join Another Course:</label>
+                                    <select id="join-course-select-dropdown" class="course-select-dropdown">
+                                        <option value="">Choose a course to join...</option>
+                                    </select>
+                                </div>
+
+                                <div class="course-selector-actions">
+                                    <button class="action-btn primary" id="join-course-btn" style="display: none;">Join Course</button>
+                                    <button class="action-btn secondary" id="cancel-course-select-btn">Cancel</button>
+                                </div>
                             </div>
 
                             <div style="margin-top: 18px;">
@@ -112,10 +122,6 @@
                                 <input type="text" id="instructor-course-code-input" class="course-select-dropdown" style="text-transform: uppercase;" placeholder="Enter instructor code">
                                 <p id="instructor-course-code-help" style="margin: 8px 0 0; color: #666; font-size: 0.9rem;">Ask the course owner for the instructor code for this course.</p>
                                 <p id="instructor-course-code-feedback" class="field-feedback error" style="display: none;" role="alert"></p>
-                            </div>
-                            <div class="course-selector-actions">
-                                <button class="action-btn primary" id="join-course-btn" style="display: none;">Join Course</button>
-                                <button class="action-btn secondary" id="cancel-course-select-btn">Cancel</button>
                             </div>
                         </div>
                     </div>
@@ -356,7 +362,13 @@
         </main>
     </div>
     
+    <!-- The page's events: the pub/sub toolkit's browser bus (UbcPubsub, src/routes/vendor.js) where it is installed -->
+    <script src="../vendor/pubsub.js"></script>
+    <script src="../common/scripts/biocbot-events.js"></script>
     <script src="../common/scripts/auth.js"></script>
+    <script src="../common/scripts/notifications.js"></script>
+    <script src="../common/scripts/modal-a11y.js"></script>
+    <script src="../common/scripts/confirm-dialog.js"></script>
     <script src="../instructor/scripts/course-join.js"></script>
     <script src="../instructor/scripts/home.js"></script>
 </body>

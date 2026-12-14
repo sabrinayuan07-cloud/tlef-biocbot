@@ -34,6 +34,24 @@ function toObjectId(id) {
 }
 
 /**
+ * Build a file's GridFS metadata, recording its MIME type as
+ * `metadata.contentType`. MongoDB driver 7 removed the top-level `contentType`
+ * upload option and silently ignores it, so the type is kept in metadata, where
+ * the GridFS spec now puts it. Files stored before the driver upgrade still have
+ * the old top-level field instead.
+ * @param {Object} [metadata]
+ * @param {string} [contentType]
+ * @returns {Object}
+ */
+function buildMetadata(metadata, contentType) {
+    const result = { ...(metadata || {}) };
+    if (contentType && result.contentType === undefined) {
+        result.contentType = contentType;
+    }
+    return result;
+}
+
+/**
  * Store a buffer in GridFS and resolve with its file id.
  * @param {import('mongodb').Db} db
  * @param {Buffer} buffer
@@ -45,8 +63,7 @@ function uploadBuffer(db, buffer, filename, options = {}) {
     return new Promise((resolve, reject) => {
         const bucket = getBucket(db);
         const uploadStream = bucket.openUploadStream(filename, {
-            contentType: options.contentType,
-            metadata: options.metadata || {},
+            metadata: buildMetadata(options.metadata, options.contentType),
         });
         Readable.from(buffer)
             .pipe(uploadStream)
@@ -90,8 +107,7 @@ async function copyFile(db, sourceFileId) {
 
     return new Promise((resolve, reject) => {
         const uploadStream = bucket.openUploadStream(fileDoc.filename || 'copy', {
-            contentType: fileDoc.contentType,
-            metadata: fileDoc.metadata || {},
+            metadata: buildMetadata(fileDoc.metadata, fileDoc.contentType),
         });
         bucket
             .openDownloadStream(id)

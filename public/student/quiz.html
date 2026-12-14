@@ -23,6 +23,8 @@
 </head>
 <body>
     <p class="skip-link"><a href="#main">Skip to main content</a></p>
+    <!-- Says what the student just earned, where their course has gamification on (scripts/student-gamification.js) -->
+    <ubc-award-toast api="/api/gamification"></ubc-award-toast>
     <div class="app-container">
         <!-- Sidebar Navigation -->
         <header class="sidebar">
@@ -207,7 +209,11 @@
     </div>
 
     <script src="../common/scripts/modal-a11y.js"></script>
+    <!-- The page's events: the pub/sub toolkit's browser bus (UbcPubsub, src/routes/vendor.js) where it is installed -->
+    <script src="../vendor/pubsub.js"></script>
+    <script src="../common/scripts/biocbot-events.js"></script>
     <script src="../common/scripts/auth.js"></script>
+    <script src="../common/scripts/notifications.js"></script>
     <script src="./scripts/student-guided-tour.js"></script>
     <script src="../common/scripts/mobile-layout.js"></script>
     <script src="../common/scripts/idle-timer.js"></script>
@@ -218,5 +224,7 @@
     <script src="https://cdn.jsdelivr.net/npm/smiles-drawer@2.4.1/dist/smiles-drawer.min.js"></script>
     <script src="../common/scripts/rich-text.js"></script>
     <script src="./scripts/quiz.js"></script>
+    <script src="../vendor/gamification-ui.js"></script>
+    <script src="./scripts/student-gamification.js"></script>
 </body>
 </html>

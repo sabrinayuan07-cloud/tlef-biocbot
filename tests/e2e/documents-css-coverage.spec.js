@@ -9,8 +9,20 @@
  */
 
 const { test, expect } = require('./fixtures/monocart');
+const fs = require('fs');
+const path = require('path');
 
 const HARNESS_PATH = '/documents-css-coverage-harness';
+
+// /instructor/* static assets (including components.css) sit behind
+// authMiddleware.requireInstructorOrTA server-side, which this harness's
+// unauthenticated page.goto() can't pass - a <link> to it would silently
+// 302 to /login and never apply. Inlining the real file's content as a
+// <style> tag exercises the same rules without needing the guarded route.
+const componentsCss = fs.readFileSync(
+    path.join(__dirname, '../../public/instructor/styles/components.css'),
+    'utf8'
+);
 
 function documentsCssHarness() {
     return `<!doctype html>
@@ -21,6 +33,7 @@ function documentsCssHarness() {
     <title>Documents CSS Coverage Harness</title>
     <link rel="stylesheet" href="/styles/style.css">
     <link rel="stylesheet" href="/styles/documents.css">
+    <style>${componentsCss}</style>
 </head>
 <body>
     <div class="app-container">
@@ -382,7 +395,9 @@ test.describe('documents.css harness coverage', () => {
         await expect(page.locator('.document-tabs')).toHaveCSS('overflow', 'hidden');
         await expect(page.locator('.tab-header')).toHaveCSS('display', 'flex');
         await expect(page.locator('.tab-btn.active')).toHaveCSS('border-bottom-color', 'rgb(74, 111, 165)');
-        await expect(page.locator('.accordion-item.published')).toHaveCSS('border-color', 'rgb(74, 111, 165)');
+        // .accordion-item.published's border/box-shadow is now a transient flash
+        // (#662) rather than a persistent style, so there's no steady-state
+        // border-color to assert here anymore.
         await expect(page.locator('.accordion-item.published .folder-name')).toHaveCSS('color', 'rgb(74, 111, 165)');
         await expect(page.locator('.accordion-content.collapsed')).toHaveCSS('max-height', '0px');
 
@@ -395,22 +410,23 @@ test.describe('documents.css harness coverage', () => {
 
         await expect(page.locator('.file-item').first()).toHaveCSS('display', 'flex');
         await expect(page.locator('.file-info.uploaded')).toHaveCSS('color', 'rgb(40, 167, 69)');
-        await expect(page.locator('.status-text.uploaded')).toHaveCSS('color', 'rgb(40, 167, 69)');
+        await expect(page.locator('.status-text.uploaded')).toHaveCSS('color', 'rgb(30, 126, 52)');
         await expect(page.locator('.status-text.failed')).toHaveCSS('color', 'rgb(220, 53, 69)');
         await expect(page.locator('.additional-material-item')).toHaveCSS('border-left-color', 'rgb(23, 162, 184)');
-        await expect(page.locator('.action-button.download')).toHaveCSS('background-color', 'rgb(40, 167, 69)');
+        await expect(page.locator('.action-button.download')).toHaveCSS('background-color', 'rgb(30, 126, 52)');
         await expect(page.locator('.action-button.delete')).toHaveCSS('background-color', 'rgb(220, 53, 69)');
         await expect(page.locator('.add-content-btn.additional-material')).toHaveCSS('display', 'flex');
 
         await expect(page.locator('.objective-display-item')).toHaveCSS('display', 'flex');
-        await expect(page.locator('.objective-input')).toHaveCSS('border-top-right-radius', '0px');
+        await expect(page.locator('.objective-input')).toHaveCSS('border-top-right-radius', '4px');
         await expect(page.locator('.add-objective-btn-inline')).toHaveCSS('height', '36px');
         await page.locator('.add-objective-btn-inline').hover();
-        await expect(page.locator('.add-objective-btn-inline')).toHaveCSS('background-color', 'rgb(69, 160, 73)');
+        // #256628 on hover (white text 7:1). The old #45a049 put white text at 3.3:1.
+        await expect(page.locator('.add-objective-btn-inline')).toHaveCSS('background-color', 'rgb(37, 102, 40)');
 
         await expect(page.locator('.question-type-badge.true-false')).toHaveCSS('text-transform', 'uppercase');
         await expect(page.locator('.question-learning-objective-value').first()).toHaveCSS('border-radius', '999px');
-        await expect(page.locator('.question-learning-objective-value.unassigned')).toHaveCSS('color', 'rgb(107, 114, 128)');
+        await expect(page.locator('.question-learning-objective-value.unassigned')).toHaveCSS('color', 'rgb(75, 85, 99)');
         await expect(page.locator('.mcq-option-preview.correct')).toHaveCSS('font-weight', '600');
         await expect(page.locator('.auto-link-btn.is-loading')).toHaveCSS('cursor', 'not-allowed');
         await expect(page.locator('.generate-ai-btn:disabled')).toHaveCSS('opacity', '0.6');
@@ -431,6 +447,12 @@ test.describe('documents.css harness coverage', () => {
         await page.locator('#question-modal').evaluate((element) => element.classList.add('show'));
         await page.locator('#question-type').focus();
         await expect(page.locator('#question-type')).toHaveCSS('border-color', 'rgb(0, 123, 255)');
+        // Regression check for #644/#643: .question-form select's own padding
+        // shorthand must leave room for the global select chevron. These are
+        // in a modal hidden on page load, so a plain computed-style sweep
+        // would miss them unless the modal is opened first (as above).
+        await expect(page.locator('#question-type')).toHaveCSS('padding-right', '34px');
+        await expect(page.locator('#struggle-topic-select')).toHaveCSS('padding-right', '34px');
 
         await expect(page.locator('.struggle-topic-panel summary')).toHaveCSS('display', 'flex');
         await expect(page.locator('.struggle-topic-scope-btn.active')).toHaveCSS('border-color', 'rgb(74, 111, 165)');

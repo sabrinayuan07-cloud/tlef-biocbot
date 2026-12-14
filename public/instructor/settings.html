@@ -75,13 +75,14 @@
                 <!-- tags and jumps to the matching section. Stays  -->
                 <!-- visible across both the hub and panel views.  -->
                 <!-- ============================================= -->
-                <div class="settings-search" role="search">
+                <form class="settings-search" role="search" autocomplete="off">
                     <label for="settings-search-input" class="sr-only">Search settings</label>
                     <div class="settings-search-input-wrap">
                         <svg class="settings-search-icon icon-inline" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                         <input
                             type="search"
                             id="settings-search-input"
+                            name="settings-search-query"
                             class="settings-search-input"
                             placeholder='Search settings, e.g. "quiz difficulty" or "chunks retrieved"'
                             autocomplete="off"
@@ -95,7 +96,7 @@
                     </div>
                     <p id="settings-search-help" class="sr-only">Type to search setting names and what they control, not just literal keywords. Use the arrow keys to move through results and Enter to jump to a setting.</p>
                     <ul id="settings-search-results" class="settings-search-results" role="listbox" aria-label="Matching settings" hidden></ul>
-                </div>
+                </form>
 
                 <!-- ============================================= -->
                 <!-- Hub view: clickable category tiles            -->
@@ -269,10 +270,6 @@
                                         </div>
                                     </div>
                                 </div>
-                                <div class="settings-section-actions">
-                                    <span class="settings-dirty-note" hidden>Unsaved changes</span>
-                                    <button id="save-course-basics" class="primary-button">Save course basics</button>
-                                </div>
                             </section>
 
                             <section class="settings-section" id="course-llm-key-section">
@@ -426,9 +423,7 @@
                                     </div>
                                 </div>
                                 <div class="settings-section-actions">
-                                    <span class="settings-dirty-note" hidden>Unsaved changes</span>
                                     <button id="reset-student-chat" class="secondary-button">Reset to defaults</button>
-                                    <button id="save-student-chat" class="primary-button">Save student chat settings</button>
                                 </div>
                             </section>
                         </div>
@@ -531,9 +526,7 @@
                                     </div>
                                 </div>
                                 <div class="settings-section-actions">
-                                    <span class="settings-dirty-note" hidden>Unsaved changes</span>
                                     <button id="reset-prompts" class="secondary-button">Reset prompts to defaults</button>
-                                    <button id="save-prompts" class="primary-button">Save prompts</button>
                                 </div>
                             </section>
                         </div>
@@ -581,9 +574,7 @@
                                     </div>
                                 </div>
                                 <div class="settings-section-actions">
-                                    <span class="settings-dirty-note" hidden>Unsaved changes</span>
                                     <button id="reset-quiz-settings" class="secondary-button">Reset to defaults</button>
-                                    <button id="save-quiz-settings" class="primary-button">Save quiz settings</button>
                                 </div>
                             </section>
                         </div>
@@ -628,9 +619,7 @@
                                     </div>
                                 </div>
                                 <div class="settings-section-actions">
-                                    <span class="settings-dirty-note" hidden>Unsaved changes</span>
                                     <button id="reset-privacy-settings" class="secondary-button">Reset to defaults</button>
-                                    <button id="save-privacy-settings" class="primary-button">Save privacy settings</button>
                                 </div>
                             </section>
                         </div>
@@ -649,22 +638,36 @@
                                             <div id="course-superchat-checklist" class="superchat-checklist" role="group" aria-labelledby="course-superchats-label" aria-describedby="course-superchats-desc">Loading buckets...</div>
                                         </div>
                                     </div>
-                                    <div class="setting-item">
+                                    <div class="setting-item vertical">
                                         <div class="setting-info">
                                             <h4 id="new-superchat-label">Create a new bucket</h4>
                                             <p id="new-superchat-desc">New buckets appear in the list above right away and are checked for this course - save to confirm membership.</p>
                                         </div>
-                                        <div class="setting-controls superchat-manage-controls">
+                                        <div class="setting-controls full-width-control superchat-manage-controls">
+                                            <fieldset class="llm-platform-choice" id="new-superchat-llm-platform">
+                                                <legend>AI platform for new bucket</legend>
+                                                <label class="llm-platform-option">
+                                                    <input type="radio" name="new-superchat-llm-provider" id="new-superchat-llm-provider-openai" value="openai" checked>
+                                                    <span>OpenAI Chat GPT</span>
+                                                </label>
+                                                <label class="llm-platform-option">
+                                                    <input type="radio" name="new-superchat-llm-provider" id="new-superchat-llm-provider-ubc-llm-sandbox" value="ubc-llm-sandbox">
+                                                    <span>UBC On-Premise LLM</span>
+                                                </label>
+                                                <label class="llm-platform-option">
+                                                    <input type="radio" name="new-superchat-llm-provider" id="new-superchat-llm-provider-ubc-llm-proxy" value="ubc-llm-proxy">
+                                                    <span>UBC LLM Proxy</span>
+                                                </label>
+                                            </fieldset>
                                             <input type="text" id="new-superchat-name" class="text-input" placeholder="New bucket name" aria-labelledby="new-superchat-label" aria-describedby="new-superchat-desc">
-                                            <input type="password" id="new-superchat-key" class="text-input llm-key-input" placeholder="sk-..." autocomplete="off" aria-label="New bucket API key">
+                                            <input type="password" id="new-superchat-key" class="text-input llm-key-input" placeholder="sk-..." autocomplete="off" aria-label="OpenAI Chat GPT API key for new bucket" aria-describedby="new-superchat-llm-platform-help">
                                             <button type="button" id="new-superchat-btn" class="secondary-button">Create bucket</button>
+                                            <small id="new-superchat-llm-platform-help" class="llm-platform-help">Feel free to use your own OpenAI API key, or contact the support team for assistance.</small>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="settings-section-actions">
-                                    <span class="settings-dirty-note" hidden>Unsaved changes</span>
                                     <button id="reset-course-superchats" class="secondary-button">Remove from all buckets</button>
-                                    <button id="save-course-superchats" class="primary-button">Save bucket membership</button>
                                 </div>
                             </section>
 
@@ -842,9 +845,7 @@
                                     </details>
                                 </div>
                                 <div class="settings-section-actions">
-                                    <span class="settings-dirty-note" hidden>Unsaved changes</span>
                                     <button id="reset-superchat-bucket" class="secondary-button">Reset chat settings to defaults</button>
-                                    <button id="save-superchat-bucket" class="primary-button">Save bucket settings</button>
                                 </div>
                             </section>
                         </div>
@@ -1277,10 +1278,6 @@
                                         </div>
                                     </div>
                                 </div>
-                                <div class="settings-section-actions">
-                                    <span class="settings-dirty-note" hidden>Unsaved changes</span>
-                                    <button id="save-access-settings" class="primary-button">Save login settings</button>
-                                </div>
                             </section>
 
                             <section class="settings-section" id="academic-api-section" style="display: none;">
@@ -1298,10 +1295,6 @@
                                             </label>
                                         </div>
                                     </div>
-                                </div>
-                                <div class="settings-section-actions">
-                                    <span class="settings-dirty-note" hidden>Unsaved changes</span>
-                                    <button id="save-academic-api-settings" class="primary-button">Save academic API settings</button>
                                 </div>
                             </section>
 
@@ -1392,9 +1385,7 @@
                                     </div>
                                 </div>
                                 <div class="settings-section-actions">
-                                    <span class="settings-dirty-note" hidden>Unsaved changes</span>
                                     <button id="reset-question-prompts" class="secondary-button">Reset Question Prompts to Default</button>
-                                    <button id="save-question-prompts" class="primary-button">Save question prompts</button>
                                 </div>
                             </section>
 
@@ -1413,9 +1404,7 @@
                                     </div>
                                 </div>
                                 <div class="settings-section-actions">
-                                    <span class="settings-dirty-note" hidden>Unsaved changes</span>
                                     <button id="reset-mh-prompt" class="secondary-button">Reset Detection Prompt to Default</button>
-                                    <button id="save-mh-prompt" class="primary-button">Save detection prompt</button>
                                 </div>
                             </section>
                         </div>
@@ -1485,8 +1474,29 @@
         </div>
     </div>
 
+    <!-- Design-system replacement for window.confirm() - reuses the
+         transfer-modal card styling so every confirmation on this page looks
+         like part of the app instead of a bare browser dialog. -->
+    <div id="confirm-dialog-modal" class="transfer-modal-overlay" aria-hidden="true">
+        <div class="transfer-modal confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title">
+            <div class="transfer-modal-header">
+                <h2 id="confirm-dialog-title">Are you sure?</h2>
+            </div>
+            <div class="transfer-modal-body">
+                <p id="confirm-dialog-message"></p>
+            </div>
+            <div class="transfer-modal-footer">
+                <button id="confirm-dialog-cancel" class="secondary-button" type="button">Cancel</button>
+                <button id="confirm-dialog-confirm" class="primary-button" type="button">Confirm</button>
+            </div>
+        </div>
+    </div>
+
     <script src="../common/scripts/icons.js"></script>
     <script src="../common/scripts/modal-a11y.js"></script>
+    <!-- The page's events: the pub/sub toolkit's browser bus (UbcPubsub, src/routes/vendor.js) where it is installed -->
+    <script src="../vendor/pubsub.js"></script>
+    <script src="../common/scripts/biocbot-events.js"></script>
     <script src="../common/scripts/auth.js"></script>
     <script src="../common/scripts/notifications.js"></script>
     <script src="../common/scripts/error-messages.js"></script>

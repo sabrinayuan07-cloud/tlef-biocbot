@@ -21,15 +21,28 @@ function togglePublish(lectureName, isPublished) {
     }
     
     if (targetAccordion) {
+        // Name the unit by the title the instructor sees on screen, not the
+        // internal "Unit 2" key, so the announcement matches the page.
+        const unitLabel = typeof getUnitLabel === 'function' ? getUnitLabel(lectureName) : lectureName;
+
         // Update visual state
         if (isPublished) {
             targetAccordion.classList.add('published');
-            showNotification(`${lectureName} is now published and visible to students`, 'success');
+            showNotification(`${unitLabel} is now published and visible to students`, 'success');
         } else {
             targetAccordion.classList.remove('published');
-            showNotification(`${lectureName} is now unpublished and hidden from students`, 'info');
+            showNotification(`${unitLabel} is now unpublished and hidden from students`, 'info');
         }
-        
+
+        // Transient flash to confirm the toggle took effect, instead of the
+        // permanent outline that used to stay lit around the unit indefinitely (#662)
+        targetAccordion.classList.remove('just-published');
+        void targetAccordion.offsetWidth; // restart the animation on rapid re-toggles
+        targetAccordion.classList.add('just-published');
+        setTimeout(() => {
+            targetAccordion.classList.remove('just-published');
+        }, 1500);
+
         // In a real implementation, this would make an API call to update the publish status
         updatePublishStatus(lectureName, isPublished);
     }

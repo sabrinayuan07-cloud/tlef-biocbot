@@ -679,8 +679,9 @@ function updateLastActivityTimestamp() {
 /**
  * Load the current session data into the chat interface
  * This is used for auto-continue to restore the session without creating a new one
+ * @param {Function} [onLoaded] Called once the saved messages are on the page.
  */
-async function loadCurrentSessionIntoInterface() {
+async function loadCurrentSessionIntoInterface(onLoaded) {
     try {
         // Fetch current struggle state first
         if (typeof fetchCurrentStruggleState === 'function') {
@@ -708,7 +709,7 @@ async function loadCurrentSessionIntoInterface() {
 
 
         // Load the chat data using the existing function
-        loadChatData(chatData);
+        loadChatData(chatData, onLoaded);
 
 
 
@@ -722,50 +723,7 @@ async function loadCurrentSessionIntoInterface() {
  */
 function showAutoContinueNotification() {
     try {
-        // Find or create notification container
-        let container = document.querySelector('.notification-container');
-        if (!container) {
-            container = document.createElement('div');
-            container.className = 'notification-container';
-            document.body.appendChild(container); // Append to body to ensure it's visible
-        }
-
-        // Create notification element
-        const notification = document.createElement('div');
-        notification.className = 'notification success'; // Green for success
-
-        notification.innerHTML = `
-            <div style="display: flex; align-items: center; gap: 8px;">
-                <span>Chat continued from where you left off</span>
-            </div>
-            <button class="notification-close" aria-label="Close notification">&times;</button>
-        `;
-
-        // Add close functionality
-        const closeBtn = notification.querySelector('.notification-close');
-        if (closeBtn) {
-            closeBtn.addEventListener('click', () => {
-                notification.remove();
-            });
-        }
-
-        // Add to container
-        container.appendChild(notification);
-
-        // Remove after 3 seconds
-        setTimeout(() => {
-            if (notification.parentNode) {
-                // Add fade out effect if desired, or just remove
-                notification.style.opacity = '0';
-                notification.style.transition = 'opacity 0.3s ease-out';
-                setTimeout(() => {
-                    if (notification.parentNode) {
-                        notification.remove();
-                    }
-                }, 300);
-            }
-        }, 3000);
-
+        showNotification('🔄 Chat continued from where you left off', 'success');
     } catch (error) {
         console.error('Error showing auto-continue notification:', error);
     }
@@ -1014,8 +972,13 @@ async function handleNewSession(options = {}) {
         const reason = options?.reason === 'inactivity' ? 'inactivity' : 'manual';
 
         // Stop an old in-flight response before its result can be rendered into
-        // the newly rotated session/assessment.
-        window.dispatchEvent(new CustomEvent('chat-session:rotating', { detail: { reason } }));
+        // the newly rotated session/assessment (student.js).
+        if (typeof window.stopInFlightChatReply === 'function') {
+            window.stopInFlightChatReply();
+        }
+
+        // Then tell the page the session ended (biocbot-events.js).
+        BiocbotEvents.publish('chat.session.ended', { reason });
 
 
         // Clear any existing session data
@@ -1133,52 +1096,10 @@ async function handleNewSession(options = {}) {
  */
 function showNewSessionNotification(reason = 'manual') {
     try {
-        // Find or create notification container
-        let container = document.querySelector('.notification-container');
-        if (!container) {
-            container = document.createElement('div');
-            container.className = 'notification-container';
-            document.body.appendChild(container); // Append to body to ensure it's visible
-        }
-
-        // Create notification element
-        const notification = document.createElement('div');
-        notification.className = 'notification info'; // Info color (teal)
-
-        notification.innerHTML = `
-            <div style="display: flex; align-items: center; gap: 8px;">
-                <span>${reason === 'inactivity'
-                    ? 'Previous session expired — new chat session started'
-                    : 'New chat session started'}</span>
-            </div>
-            <button class="notification-close" aria-label="Close notification">&times;</button>
-        `;
-
-        // Add close functionality
-        const closeBtn = notification.querySelector('.notification-close');
-        if (closeBtn) {
-            closeBtn.addEventListener('click', () => {
-                notification.remove();
-            });
-        }
-
-        // Add to container
-        container.appendChild(notification);
-
-        // Remove after 3 seconds
-        setTimeout(() => {
-            if (notification.parentNode) {
-                 // Add fade out effect if desired, or just remove
-                notification.style.opacity = '0';
-                notification.style.transition = 'opacity 0.3s ease-out';
-                setTimeout(() => {
-                    if (notification.parentNode) {
-                        notification.remove();
-                    }
-                }, 300);
-            }
-        }, 3000);
-
+        const message = reason === 'inactivity'
+            ? '✨ Previous session expired — new chat session started'
+            : '✨ New chat session started';
+        showNotification(message, 'info');
     } catch (error) {
         console.error('Error showing new session notification:', error);
     }
@@ -1698,14 +1619,9 @@ function initializeChatHistoryStorage() {
  */
 function initializeUserAgreement() {
     // The agreement modal is automatically initialized by the agreement-modal.js script
-    // This function is here for consistency with other initialize functions
-
-
-    // Listen for agreement acceptance event
-    document.addEventListener('userAgreementAccepted', (event) => {
-
-        // You can add any additional logic here after agreement is accepted
-    });
+    // This function is here for consistency with other initialize functions.
+    // Anything that should follow the agreement listens for agreement.accepted
+    // (biocbot-events.js), as the guided tour does.
 }
 
 /**

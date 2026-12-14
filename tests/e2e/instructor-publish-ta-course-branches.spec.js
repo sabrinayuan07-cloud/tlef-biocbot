@@ -352,13 +352,16 @@ async function openInstructorScriptHarness(page, options = {}) {
     <div class="user-avatar">I</div>
     <div class="user-role"></div>
     <script src="/common/scripts/notifications.js"></script>
+    <script src="/common/scripts/biocbot-events.js"></script>
     <script src="/common/scripts/auth.js"></script>
     <script src="/common/scripts/ui-utils.js"></script>
+    <script src="/common/scripts/same-name.js"></script>
     <script src="/common/scripts/topic-review.js"></script>
     <script src="/instructor/scripts/instructor-state.js"></script>
     <script src="/instructor/scripts/instructor-course.js"></script>
     <script src="/instructor/scripts/instructor-ta.js"></script>
     <script src="/instructor/scripts/instructor-publish.js"></script>
+    <script src="/instructor/scripts/instructor-names.js"></script>
     <script src="/instructor/scripts/instructor-units.js"></script>
     <script src="/instructor/scripts/instructor-documents.js"></script>
     <script src="/instructor/scripts/instructor-upload-topics.js"></script>
@@ -534,16 +537,25 @@ test.describe('instructor publish, TA, course, and polling branches', () => {
             );
 
             const content = /** @type {HTMLElement} */ (accordion.querySelector('.section-content'));
-            const children = Array.from(content.children).map((element) => {
+            // New material items live in the section's materials list, which sits
+            // above the action controls. Read the rows in document order.
+            const rows = content.querySelectorAll(':scope > .file-item, :scope > .materials-list > .file-item, :scope > .add-content-section');
+            // A button's visible label, without the visually hidden document title.
+            const visibleText = (/** @type {Element} */ button) => {
+                const copy = /** @type {HTMLElement} */ (button.cloneNode(true));
+                copy.querySelectorAll('.visually-hidden').forEach((hidden) => hidden.remove());
+                return copy.textContent?.trim();
+            };
+            const children = Array.from(rows).map((element) => {
                 const row = /** @type {HTMLElement} */ (element);
                 return {
                     className: row.className,
-                    title: row.querySelector('.file-info h3')?.textContent || row.querySelector('button')?.textContent || '',
+                    title: row.querySelector('.file-info .file-title, .file-info h3')?.textContent || row.querySelector('button')?.textContent || '',
                     documentId: row.dataset.documentId || null,
                     documentType: row.dataset.documentType || null,
                     statusText: row.querySelector('.status-text')?.textContent || null,
                     statusClass: row.querySelector('.status-text')?.className || null,
-                    actions: Array.from(row.querySelectorAll('.action-button')).map((button) => button.textContent?.trim()),
+                    actions: Array.from(row.querySelectorAll('.action-button')).map(visibleText),
                     isPlaceholder: row.classList.contains('placeholder-item'),
                 };
             });
@@ -1087,7 +1099,7 @@ test.describe('instructor publish, TA, course, and polling branches', () => {
             testWindow.getCurrentInstructorId = () => (authReady ? 'e2e_instructor_id' : null);
             setTimeout(() => {
                 authReady = true;
-                document.dispatchEvent(new CustomEvent('auth:ready'));
+                testWindow.BiocbotEvents.publish('auth.ready');
             }, 0);
             return instructorWindow.getCurrentCourseId();
         });
@@ -1105,7 +1117,7 @@ test.describe('instructor publish, TA, course, and polling branches', () => {
             localStorage.removeItem('selectedCourseId');
             testWindow.getCurrentUser = () => null;
             testWindow.getCurrentInstructorId = () => null;
-            setTimeout(() => document.dispatchEvent(new CustomEvent('auth:ready')), 0);
+            setTimeout(() => testWindow.BiocbotEvents.publish('auth.ready'), 0);
             return instructorWindow.getCurrentCourseId();
         });
 

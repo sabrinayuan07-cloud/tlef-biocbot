@@ -62,7 +62,7 @@ test.describe('Quiz nav visibility', () => {
         await loginAsStudent(page);
         await page.goto(`/student?courseId=${QUIZ_COURSE_ID}`);
 
-        // checkQuizNavVisibility() runs after auth:ready — wait for the fetch
+        // checkQuizNavVisibility() runs after auth.ready — wait for the fetch
         // to resolve and the style to be applied.
         const navItem = page.locator('#quiz-nav-item');
         await expect(navItem).toBeHidden({ timeout: 10_000 });
@@ -122,13 +122,14 @@ test.describe('Quiz page — answering questions', () => {
 
         // The attempt was persisted server-side as correct:true.
         await expect.poll(async () => {
-            return await withDb((db) =>
-                db.collection('quizAttempts').countDocuments({
+            // Counted here: the result is encrypted when the server has encryption on.
+            const attempts = await withDb((db) =>
+                db.collection('quizAttempts').find({
                     courseId: QUIZ_COURSE_ID,
                     questionType: 'multiple-choice',
-                    correct: true,
-                })
+                }).toArray()
             );
+            return attempts.filter((attempt) => attempt.correct === true).length;
         }, { timeout: 10_000 }).toBe(1);
     });
 
