@@ -316,31 +316,6 @@
         } catch (error) {
             console.error('Error loading flashcard mastery:', error);
         }
-        // Refreshes the status badge in case the first card already had a
-        // prior mark from an earlier session (#785) - this resolves after
-        // the card is already on screen, so it never delays entering study.
-        updateMasteryStatusBadge();
-    }
-
-    /** Shows what the student previously marked *this* card, so paging
-     * through in shuffled order doesn't leave them guessing which side they
-     * already put it on (#785). Only shown while Practice mode is on. */
-    function updateMasteryStatusBadge() {
-        const badge = document.getElementById('class-set-status-badge');
-        const card = currentCards[currentIndex];
-        const mark = practiceModeEnabled && card ? cardMastery[card.cardId] : null;
-
-        if (mark === 'known') {
-            badge.textContent = 'Know';
-            badge.className = 'sfs-mastery-status-badge known';
-            badge.style.display = '';
-        } else if (mark === 'learning') {
-            badge.textContent = 'Still learning';
-            badge.className = 'sfs-mastery-status-badge learning';
-            badge.style.display = '';
-        } else {
-            badge.style.display = 'none';
-        }
     }
 
     /**
@@ -459,7 +434,6 @@
         // Read-aloud only ever reads the term, so it has nothing to do once
         // the card is flipped to its definition side.
         document.getElementById('class-set-speak-btn').style.display = flipped ? 'none' : '';
-        updateMasteryStatusBadge();
     }
 
     function flipCard() {
@@ -526,7 +500,6 @@
         document.getElementById('class-set-progress-wrap').style.display = enabled ? '' : 'none';
         if (!enabled) closeProgressMenu();
         showShuffleToast(enabled ? 'Practice mode is ON' : 'Practice mode is OFF');
-        updateMasteryStatusBadge();
     }
 
     /** Big, brief confirmation of the mark just made (#785) - distinct from
@@ -537,7 +510,7 @@
         flash.textContent = rating === 'known' ? 'Know' : 'Still learning';
         flash.className = `sfs-mastery-flash show ${rating === 'known' ? 'known' : 'learning'}`;
         clearTimeout(flash._hideTimer);
-        flash._hideTimer = window.setTimeout(() => flash.classList.remove('show'), 700);
+        flash._hideTimer = window.setTimeout(() => flash.classList.remove('show'), 350);
     }
 
     function restartStudy() {
@@ -608,10 +581,24 @@
         const flipCardEl = document.getElementById('class-set-flip-card');
         const exitClass = direction === 'prev' ? 'sfs-card-exit-prev' : 'sfs-card-exit-next';
 
+        // Snap back to the front face instantly before sliding away - without
+        // this, a card left flipped when you navigate away still shows its
+        // back face throughout the whole 220ms exit animation (the 3D flip
+        // itself takes 950ms, so un-flipping as part of the normal render
+        // cycle below is nowhere near done by the time the card is gone).
+        if (flipped) {
+            const innerEl = document.getElementById('class-set-flip-card-inner');
+            innerEl.style.transition = 'none';
+            flipped = false;
+            flipCardEl.classList.remove('is-flipped');
+            flipCardEl.setAttribute('aria-pressed', 'false');
+            void innerEl.offsetHeight; // force the no-transition snap to apply before it's cleared
+            innerEl.style.transition = '';
+        }
+
         flipCardEl.classList.add(exitClass);
         window.setTimeout(() => {
             currentIndex = index;
-            flipped = false;
             renderCurrentCard();
 
             flipCardEl.classList.remove(exitClass);
