@@ -345,7 +345,10 @@
             cardMastery[card.cardId] = rating;
             showMasteryFlash(rating);
             if (currentIndex >= currentCards.length - 1) {
-                showStudyComplete();
+                // Let the flash play out over the last card before switching
+                // to the completion screen - otherwise the screen swap is
+                // instant and the flash never gets seen.
+                window.setTimeout(() => showStudyComplete(), 500);
             } else {
                 moveTo(currentIndex + 1, 'next');
             }
@@ -365,17 +368,15 @@
     function showStudyComplete() {
         const knownCount = currentCards.filter(card => cardMastery[card.cardId] === 'known').length;
         const learningCount = currentCards.length - knownCount;
-        const knownPct = currentCards.length ? Math.round((knownCount / currentCards.length) * 100) : 0;
 
         document.getElementById('class-set-study').style.display = 'none';
         document.getElementById('class-set-study').classList.remove('sfs-practice-fullscreen');
         document.getElementById('class-set-complete').style.display = '';
-        document.getElementById('class-set-complete-bar-known').style.width = `${knownPct}%`;
         document.getElementById('class-set-complete-known-count').textContent = String(knownCount);
         document.getElementById('class-set-complete-learning-count').textContent = String(learningCount);
 
         const relearnBtn = document.getElementById('class-set-complete-relearn');
-        relearnBtn.style.display = learningCount === 0 ? 'none' : '';
+        relearnBtn.closest('.sfs-complete-action').style.display = learningCount === 0 ? 'none' : '';
     }
 
     /** Narrows the working deck to only the cards NOT marked "known" and

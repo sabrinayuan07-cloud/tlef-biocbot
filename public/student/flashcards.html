@@ -209,9 +209,6 @@
                 <!-- Shown once every card has been marked Still learning / Know it (#785) -->
                 <div id="class-set-complete" class="sfs-practice-complete" style="display: none;">
                     <h2>Nice work!</h2>
-                    <div class="sfs-complete-progress-track" aria-hidden="true">
-                        <div class="sfs-complete-progress-known" id="class-set-complete-bar-known"></div>
-                    </div>
                     <h3 class="sfs-complete-section-heading">How you're doing</h3>
                     <div class="sfs-complete-stats">
                         <div class="sfs-complete-stat sfs-complete-stat-known">
@@ -229,9 +226,24 @@
                     </div>
                     <h3 class="sfs-complete-section-heading">Next steps</h3>
                     <div class="sfs-practice-complete-actions">
-                        <button type="button" id="class-set-complete-relearn" class="primary-button">Practice still-learning cards</button>
-                        <button type="button" id="class-set-complete-restart" class="secondary-button">Restart whole set</button>
-                        <button type="button" id="class-set-complete-back" class="secondary-button">Back to Class Sets</button>
+                        <div class="sfs-complete-action">
+                            <button type="button" id="class-set-complete-relearn" class="sfs-complete-circle-btn sfs-complete-circle-primary" aria-label="Practice still-learning cards" title="Practice still-learning cards">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+                            </button>
+                            <span class="sfs-complete-action-label">Practice still learning</span>
+                        </div>
+                        <div class="sfs-complete-action">
+                            <button type="button" id="class-set-complete-restart" class="sfs-complete-circle-btn" aria-label="Restart whole set" title="Restart whole set">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+                            </button>
+                            <span class="sfs-complete-action-label">Restart set</span>
+                        </div>
+                        <div class="sfs-complete-action">
+                            <button type="button" id="class-set-complete-back" class="sfs-complete-circle-btn" aria-label="Back to Class Sets" title="Back to Class Sets">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                            </button>
+                            <span class="sfs-complete-action-label">Back to Class Sets</span>
+                        </div>
                     </div>
                 </div>
 
@@ -260,6 +272,7 @@
                             <button type="button" class="modal-close" id="report-card-modal-close" aria-label="Close">&times;</button>
                         </div>
                         <div class="modal-body">
+                            <p class="sfs-report-notice">Reporting this card will temporarily hide it from others using this set until the author addresses the report.</p>
                             <p><strong>Why are you reporting this card?</strong></p>
                             <div class="sfs-report-reason-list" id="report-card-reason-list" role="radiogroup" aria-label="Reason">
                                 <label class="sfs-report-reason-option"><input type="radio" name="report-card-reason" value="incorrect"> Incorrect</label>
@@ -420,9 +433,6 @@
                 <!-- Shown once every card has been marked Still learning / Know it (#785) -->
                 <div id="my-set-practice-complete" class="sfs-practice-complete" style="display: none;">
                     <h2>Nice work!</h2>
-                    <div class="sfs-complete-progress-track" aria-hidden="true">
-                        <div class="sfs-complete-progress-known" id="my-set-complete-bar-known"></div>
-                    </div>
                     <h3 class="sfs-complete-section-heading">How you're doing</h3>
                     <div class="sfs-complete-stats">
                         <div class="sfs-complete-stat sfs-complete-stat-known">
@@ -440,9 +450,24 @@
                     </div>
                     <h3 class="sfs-complete-section-heading">Next steps</h3>
                     <div class="sfs-practice-complete-actions">
-                        <button type="button" id="my-set-practice-complete-relearn" class="primary-button">Practice still-learning cards</button>
-                        <button type="button" id="my-set-practice-complete-restart" class="secondary-button">Restart whole set</button>
-                        <button type="button" id="my-set-practice-complete-back" class="secondary-button">Back to My Sets</button>
+                        <div class="sfs-complete-action">
+                            <button type="button" id="my-set-practice-complete-relearn" class="sfs-complete-circle-btn sfs-complete-circle-primary" aria-label="Practice still-learning cards" title="Practice still-learning cards">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+                            </button>
+                            <span class="sfs-complete-action-label">Practice still learning</span>
+                        </div>
+                        <div class="sfs-complete-action">
+                            <button type="button" id="my-set-practice-complete-restart" class="sfs-complete-circle-btn" aria-label="Restart whole set" title="Restart whole set">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+                            </button>
+                            <span class="sfs-complete-action-label">Restart set</span>
+                        </div>
+                        <div class="sfs-complete-action">
+                            <button type="button" id="my-set-practice-complete-back" class="sfs-complete-circle-btn" aria-label="Back to My Sets" title="Back to My Sets">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                            </button>
+                            <span class="sfs-complete-action-label">Back to My Sets</span>
+                        </div>
                     </div>
                 </div>
 
