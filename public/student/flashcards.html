@@ -156,9 +156,9 @@
                         </div>
                         <span class="sfs-shuffle-toast" id="class-set-shuffle-toast" aria-live="polite"></span>
                     </div>
-                    <div class="sfs-mastery-actions">
-                        <button type="button" id="class-set-still-learning" class="sfs-mastery-btn sfs-mastery-btn-learning">Still learning</button>
-                        <button type="button" id="class-set-know-it" class="sfs-mastery-btn sfs-mastery-btn-known">Know it</button>
+                    <div class="sfs-mastery-actions" id="class-set-mastery-actions" style="display: none;">
+                        <button type="button" id="class-set-still-learning" class="secondary-button">Still learning</button>
+                        <button type="button" id="class-set-know-it" class="primary-button">Know it</button>
                     </div>
                     <div class="sfs-flip-bottom-row">
                         <span class="sfs-flip-bottom-spacer" aria-hidden="true"></span>
@@ -168,6 +168,13 @@
                             <button type="button" id="class-set-next" class="sfs-flip-nav" aria-label="Next card">→</button>
                         </div>
                         <div class="sfs-flip-toolbar-icons">
+                            <label class="sfs-practice-toggle">
+                                <span class="toggle-switch">
+                                    <input type="checkbox" id="class-set-practice-mode-toggle">
+                                    <span class="toggle-slider"></span>
+                                </span>
+                                <span class="toggle-label">Practice</span>
+                            </label>
                             <button type="button" id="class-set-shuffle" class="sfs-expand-btn" aria-label="Shuffle cards" title="Shuffle cards" aria-pressed="false">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
                             </button>
@@ -188,7 +195,6 @@
 
                 <!-- Shown once every card has been marked Still learning / Know it (#785) -->
                 <div id="class-set-complete" class="sfs-practice-complete" style="display: none;">
-                    <div class="sfs-practice-complete-icon" aria-hidden="true">🎉</div>
                     <h2>Nice work!</h2>
                     <p id="class-set-complete-summary" class="sfs-practice-complete-summary"></p>
                     <div class="sfs-practice-complete-actions">
@@ -330,9 +336,9 @@
                         </div>
                         <span class="sfs-shuffle-toast" id="my-set-practice-shuffle-toast" aria-live="polite"></span>
                     </div>
-                    <div class="sfs-mastery-actions">
-                        <button type="button" id="my-set-practice-still-learning" class="sfs-mastery-btn sfs-mastery-btn-learning">Still learning</button>
-                        <button type="button" id="my-set-practice-know-it" class="sfs-mastery-btn sfs-mastery-btn-known">Know it</button>
+                    <div class="sfs-mastery-actions" id="my-set-mastery-actions" style="display: none;">
+                        <button type="button" id="my-set-practice-still-learning" class="secondary-button">Still learning</button>
+                        <button type="button" id="my-set-practice-know-it" class="primary-button">Know it</button>
                     </div>
                     <div class="sfs-flip-bottom-row">
                         <span class="sfs-flip-bottom-spacer" aria-hidden="true"></span>
@@ -342,6 +348,13 @@
                             <button type="button" id="my-set-practice-next" class="sfs-flip-nav" aria-label="Next card">→</button>
                         </div>
                         <div class="sfs-flip-toolbar-icons">
+                            <label class="sfs-practice-toggle">
+                                <span class="toggle-switch">
+                                    <input type="checkbox" id="my-set-practice-mode-toggle">
+                                    <span class="toggle-slider"></span>
+                                </span>
+                                <span class="toggle-label">Practice</span>
+                            </label>
                             <button type="button" id="my-set-practice-shuffle" class="sfs-expand-btn" aria-label="Shuffle cards" title="Shuffle cards" aria-pressed="false">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
                             </button>
@@ -362,7 +375,6 @@
 
                 <!-- Shown once every card has been marked Still learning / Know it (#785) -->
                 <div id="my-set-practice-complete" class="sfs-practice-complete" style="display: none;">
-                    <div class="sfs-practice-complete-icon" aria-hidden="true">🎉</div>
                     <h2>Nice work!</h2>
                     <p id="my-set-practice-complete-summary" class="sfs-practice-complete-summary"></p>
                     <div class="sfs-practice-complete-actions">
