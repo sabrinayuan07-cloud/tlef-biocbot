@@ -1170,8 +1170,8 @@ fieldset.radio-group-fieldset {
 
 .upload-file-btn {
   display: flex;
-  flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 1rem;
   width: 100%;
   padding: 2rem;
@@ -1188,8 +1188,18 @@ fieldset.radio-group-fieldset {
 }
 
 .upload-icon {
+  display: inline-flex;
+  align-items: center;
   font-size: var(--bb-text-h2-sub);
   color: var(--bb-ink-70);
+}
+
+/* The label's line-box centers evenly with the icon by bounding-box math,
+   but its text sits lower within that box than the icon's glyph does, so
+   it still reads as misaligned - nudge the label up to match optically. */
+.upload-file-btn span:last-child {
+  position: relative;
+  top: -2px;
 }
 
 .input-section {
