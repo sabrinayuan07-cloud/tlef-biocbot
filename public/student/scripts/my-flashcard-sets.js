@@ -29,6 +29,7 @@
     let practiceHasFlippedOnce = false;
     let practiceMastery = {}; // cardId -> 'known' | 'learning', seeded from the server and updated as the student marks cards (#785)
     let practiceMarking = false; // guards against double-firing while a mark request is in flight
+    let practiceModeEnabled = false; // Practice-mode toggle next to Shuffle - off by default, ArrowLeft/Right are plain navigation until it's on (#785)
     let dragSourceRow = null;
     let initialSnapshot = null; // new-set mode only - drives the discard-confirm
     let savedMeta = { title: '', description: '', unitNames: [] }; // existing-set mode - last-autosaved title/description/units
@@ -121,6 +122,9 @@
             togglePracticeShuffle();
             event.currentTarget.blur();
         });
+        document.getElementById('my-set-practice-mode-toggle').addEventListener('change', (event) => {
+            togglePracticeMode(event.currentTarget.checked);
+        });
         document.getElementById('my-set-practice-fullscreen-close').addEventListener('click', (event) => {
             document.getElementById('my-set-practice').classList.remove('sfs-practice-fullscreen');
             event.currentTarget.blur();
@@ -206,17 +210,26 @@
                 return;
             }
             if (event.target.closest('input, textarea, select')) return;
-            // Repurposed from plain navigation (#785): Left marks "Still
-            // learning", Right marks "Know it", each marking and advancing
-            // in one motion. Prev/Next *buttons* still just navigate.
+            // Only repurposed from plain navigation while Practice mode is on
+            // (#785): Left marks "Still learning", Right marks "Know it",
+            // each marking and advancing in one motion. With the toggle off,
+            // or with the Prev/Next *buttons* either way, it's just navigation.
             if (event.key === 'ArrowLeft') {
                 event.preventDefault();
-                markCurrentCard('learning');
+                if (practiceModeEnabled) {
+                    markCurrentCard('learning');
+                } else {
+                    movePractice(practiceIndex - 1, 'prev');
+                }
                 return;
             }
             if (event.key === 'ArrowRight') {
                 event.preventDefault();
-                markCurrentCard('known');
+                if (practiceModeEnabled) {
+                    markCurrentCard('known');
+                } else {
+                    movePractice(practiceIndex + 1, 'next');
+                }
                 return;
             }
             if (event.target.closest('button, a') && event.target.id !== 'my-set-practice-flip-card') return;
@@ -985,6 +998,9 @@
         practiceFlipped = false;
         practiceHasFlippedOnce = false;
         practiceMastery = {};
+        practiceModeEnabled = false;
+        document.getElementById('my-set-practice-mode-toggle').checked = false;
+        document.getElementById('my-set-mastery-actions').style.display = 'none';
         document.getElementById('my-sets-new-btn').style.display = 'none';
         document.getElementById('my-set-editor').style.display = 'none';
         document.getElementById('my-sets-list').style.display = 'none';
@@ -1228,6 +1244,16 @@
         toast.classList.add('show');
         clearTimeout(toast._hideTimer);
         toast._hideTimer = window.setTimeout(() => toast.classList.remove('show'), 5000);
+    }
+
+    /** Practice mode is off by default (#785) - flipping through cards stays
+     * plain browsing until the student explicitly opts into marking. Turning
+     * it off mid-session only hides the controls; marks already made are
+     * kept, not discarded. */
+    function togglePracticeMode(enabled) {
+        practiceModeEnabled = enabled;
+        document.getElementById('my-set-mastery-actions').style.display = enabled ? '' : 'none';
+        showShuffleToast(enabled ? 'Practice mode is ON' : 'Practice mode is OFF');
     }
 
     function toggleSettingsMenu() {

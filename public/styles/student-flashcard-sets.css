@@ -1033,10 +1033,10 @@
     margin-right: auto;
 }
 
-/* Quizlet-style mastery tracking (#785). Same red/green pair already used
-   for the instructor-deck review-again/review-know buttons (flashcards.css),
-   reused here so the two practice experiences read as one consistent
-   feature rather than two different color languages. */
+/* Quizlet-style mastery tracking (#785), gated behind the Practice toggle
+   in the toolbar below. Buttons use the app's shared .primary-button/
+   .secondary-button classes (not a one-off color pair) so they match every
+   other button in the product. */
 .sfs-mastery-actions {
     display: flex;
     justify-content: center;
@@ -1046,36 +1046,6 @@
     max-width: 640px;
     margin-left: auto;
     margin-right: auto;
-}
-
-.sfs-mastery-btn {
-    flex: 1 1 0;
-    max-width: 240px;
-    padding: 0.85rem 1.1rem;
-    border-radius: 8px;
-    font-weight: 700;
-    font-size: 0.95rem;
-    cursor: pointer;
-}
-
-.sfs-mastery-btn-learning {
-    border: 1px solid #fecaca;
-    background: #fff1f2;
-    color: #be123c;
-}
-
-.sfs-mastery-btn-learning:hover {
-    background: #ffe4e6;
-}
-
-.sfs-mastery-btn-known {
-    border: 1px solid #bbf7d0;
-    background: #f0fdf4;
-    color: #166534;
-}
-
-.sfs-mastery-btn-known:hover {
-    background: #dcfce7;
 }
 
 .sfs-practice-complete {
@@ -1088,11 +1058,6 @@
     text-align: center;
 }
 
-.sfs-practice-complete-icon {
-    font-size: 2.5rem;
-    margin-bottom: 0.5rem;
-}
-
 .sfs-practice-complete-summary {
     color: var(--bb-ink-70, #666);
     margin-bottom: 1.5rem;
@@ -1103,6 +1068,75 @@
     flex-direction: column;
     gap: 10px;
     align-items: stretch;
+}
+
+/* Practice-mode toggle, next to Shuffle in the toolbar. Same .toggle-switch/
+   .toggle-slider component already used for Publish/permission toggles
+   elsewhere (documents.css, settings.css, chat.css) - duplicated here rather
+   than shared, matching how those three already each define their own copy
+   (this page loads none of them). */
+.sfs-practice-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.toggle-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--bb-ink-70, #666);
+}
+
+.toggle-switch {
+    position: relative;
+    display: inline-block;
+    width: 34px;
+    height: 18px;
+}
+
+.toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.toggle-slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: #6b7280;
+    transition: 0.3s var(--bb-ease-reveal, ease);
+    border-radius: 18px;
+}
+
+.toggle-slider:before {
+    position: absolute;
+    content: "";
+    height: 14px;
+    width: 14px;
+    left: 2px;
+    bottom: 2px;
+    background-color: white;
+    transition: 0.3s var(--bb-ease-reveal, ease);
+    border-radius: 50%;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.toggle-switch input:checked + .toggle-slider {
+    background-color: var(--primary-color);
+}
+
+.toggle-switch input:checked + .toggle-slider:before {
+    transform: translateX(16px);
+}
+
+.toggle-switch input:focus-visible + .toggle-slider {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
 }
 
 .sfs-practice-fullscreen .sfs-flip-bottom-row {
