@@ -84,9 +84,15 @@
             closeSettingsMenu();
             openRestartConfirmModal();
         });
+        document.getElementById('class-set-view-progress').addEventListener('click', (event) => {
+            event.stopPropagation();
+            toggleProgressMenu();
+        });
         document.addEventListener('click', (event) => {
             const wrap = document.getElementById('class-set-settings')?.closest('.sfs-settings-wrap');
             if (wrap && !wrap.contains(event.target)) closeSettingsMenu();
+            const progressWrap = document.getElementById('class-set-view-progress')?.closest('.sfs-settings-wrap');
+            if (progressWrap && !progressWrap.contains(event.target)) closeProgressMenu();
         });
         document.getElementById('class-set-restart-confirm-close').addEventListener('click', closeRestartConfirmModal);
         document.getElementById('class-set-restart-confirm-cancel').addEventListener('click', closeRestartConfirmModal);
@@ -135,6 +141,7 @@
             if (document.getElementById('class-set-restart-confirm-modal').classList.contains('show')) return;
             if (event.key === 'Escape') {
                 closeSettingsMenu();
+                closeProgressMenu();
                 document.getElementById('class-set-study').classList.remove('sfs-practice-fullscreen');
                 return;
             }
@@ -283,7 +290,10 @@
             cardMastery = {};
             practiceModeEnabled = false;
             document.getElementById('class-set-practice-mode-toggle').checked = false;
-            document.getElementById('class-set-mastery-actions').style.display = 'none';
+            document.getElementById('class-set-still-learning').style.display = 'none';
+            document.getElementById('class-set-know-it').style.display = 'none';
+            document.getElementById('class-set-progress-wrap').style.display = 'none';
+            document.getElementById('class-set-flash').classList.remove('show');
             renderCurrentCard();
             loadMastery();
         } catch (error) {
@@ -358,6 +368,7 @@
             if (!result.success) throw new Error(result.message || 'Unable to save progress');
 
             cardMastery[card.cardId] = rating;
+            showMasteryFlash(rating);
             if (currentIndex >= currentCards.length - 1) {
                 showStudyComplete();
             } else {
@@ -385,7 +396,6 @@
         document.getElementById('class-set-study').classList.remove('sfs-practice-fullscreen');
         document.getElementById('class-set-complete').style.display = '';
         document.getElementById('class-set-complete-bar-known').style.width = `${knownPct}%`;
-        document.getElementById('class-set-complete-bar-learning').style.width = `${100 - knownPct}%`;
         document.getElementById('class-set-complete-known-count').textContent = String(knownCount);
         document.getElementById('class-set-complete-learning-count').textContent = String(learningCount);
 
@@ -511,9 +521,23 @@
      * kept, not discarded. */
     function togglePracticeMode(enabled) {
         practiceModeEnabled = enabled;
-        document.getElementById('class-set-mastery-actions').style.display = enabled ? '' : 'none';
+        document.getElementById('class-set-still-learning').style.display = enabled ? '' : 'none';
+        document.getElementById('class-set-know-it').style.display = enabled ? '' : 'none';
+        document.getElementById('class-set-progress-wrap').style.display = enabled ? '' : 'none';
+        if (!enabled) closeProgressMenu();
         showShuffleToast(enabled ? 'Practice mode is ON' : 'Practice mode is OFF');
         updateMasteryStatusBadge();
+    }
+
+    /** Big, brief confirmation of the mark just made (#785) - distinct from
+     * the small persistent status badge, which is about "what is this card
+     * marked as" any time you look at it, not the instant you mark it. */
+    function showMasteryFlash(rating) {
+        const flash = document.getElementById('class-set-flash');
+        flash.textContent = rating === 'known' ? 'Know' : 'Still learning';
+        flash.className = `sfs-mastery-flash show ${rating === 'known' ? 'known' : 'learning'}`;
+        clearTimeout(flash._hideTimer);
+        flash._hideTimer = window.setTimeout(() => flash.classList.remove('show'), 700);
     }
 
     function restartStudy() {
@@ -538,6 +562,35 @@
     function closeSettingsMenu() {
         document.getElementById('class-set-settings-menu').style.display = 'none';
         document.getElementById('class-set-settings').setAttribute('aria-expanded', 'false');
+    }
+
+    /** Mid-session tally (#785) - "cards left" counts cards with no mastery
+     * entry at all yet, distinct from the completion screen's tally (where
+     * that's always 0, since every card gets marked by the time it shows). */
+    function updateProgressMenu() {
+        const known = currentCards.filter(card => cardMastery[card.cardId] === 'known').length;
+        const learning = currentCards.filter(card => cardMastery[card.cardId] === 'learning').length;
+        const left = currentCards.length - known - learning;
+        document.getElementById('class-set-progress-known').textContent = String(known);
+        document.getElementById('class-set-progress-learning').textContent = String(learning);
+        document.getElementById('class-set-progress-left').textContent = String(left);
+    }
+
+    function toggleProgressMenu() {
+        const menu = document.getElementById('class-set-progress-menu');
+        const isOpen = menu.style.display !== 'none';
+        if (isOpen) {
+            closeProgressMenu();
+        } else {
+            updateProgressMenu();
+            menu.style.display = '';
+            document.getElementById('class-set-view-progress').setAttribute('aria-expanded', 'true');
+        }
+    }
+
+    function closeProgressMenu() {
+        document.getElementById('class-set-progress-menu').style.display = 'none';
+        document.getElementById('class-set-view-progress').setAttribute('aria-expanded', 'false');
     }
 
     function openRestartConfirmModal() {
