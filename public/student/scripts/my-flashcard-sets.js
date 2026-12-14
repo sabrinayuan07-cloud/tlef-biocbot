@@ -1025,6 +1025,31 @@
         } catch (error) {
             console.error('Error loading flashcard mastery:', error);
         }
+        // Refreshes the status badge in case the first card already had a
+        // prior mark from an earlier session (#785) - this resolves after
+        // the card is already on screen, so it never delays entering practice.
+        updateMasteryStatusBadge();
+    }
+
+    /** Shows what the student previously marked *this* card, so paging
+     * through in shuffled order doesn't leave them guessing which side they
+     * already put it on (#785). Only shown while Practice mode is on. */
+    function updateMasteryStatusBadge() {
+        const badge = document.getElementById('my-set-practice-status-badge');
+        const card = practiceCards[practiceIndex];
+        const mark = practiceModeEnabled && card ? practiceMastery[card.cardId] : null;
+
+        if (mark === 'known') {
+            badge.textContent = 'Know';
+            badge.className = 'sfs-mastery-status-badge known';
+            badge.style.display = '';
+        } else if (mark === 'learning') {
+            badge.textContent = 'Still learning';
+            badge.className = 'sfs-mastery-status-badge learning';
+            badge.style.display = '';
+        } else {
+            badge.style.display = 'none';
+        }
     }
 
     /**
@@ -1073,12 +1098,15 @@
     function showPracticeComplete() {
         const knownCount = practiceCards.filter(card => practiceMastery[card.cardId] === 'known').length;
         const learningCount = practiceCards.length - knownCount;
+        const knownPct = practiceCards.length ? Math.round((knownCount / practiceCards.length) * 100) : 0;
 
         document.getElementById('my-set-practice').style.display = 'none';
         document.getElementById('my-set-practice').classList.remove('sfs-practice-fullscreen');
         document.getElementById('my-set-practice-complete').style.display = '';
-        document.getElementById('my-set-practice-complete-summary').textContent =
-            `${knownCount} of ${practiceCards.length} card${practiceCards.length === 1 ? '' : 's'} marked Know it. ${learningCount} still learning.`;
+        document.getElementById('my-set-complete-bar-known').style.width = `${knownPct}%`;
+        document.getElementById('my-set-complete-bar-learning').style.width = `${100 - knownPct}%`;
+        document.getElementById('my-set-complete-known-count').textContent = String(knownCount);
+        document.getElementById('my-set-complete-learning-count').textContent = String(learningCount);
 
         const relearnBtn = document.getElementById('my-set-practice-complete-relearn');
         relearnBtn.style.display = learningCount === 0 ? 'none' : '';
@@ -1142,6 +1170,7 @@
         // Read-aloud only ever reads the term, so it has nothing to do once
         // the card is flipped to its definition side.
         document.getElementById('my-set-practice-speak-btn').style.display = practiceFlipped ? 'none' : '';
+        updateMasteryStatusBadge();
     }
 
     function toggleFullscreenPractice() {
@@ -1254,6 +1283,7 @@
         practiceModeEnabled = enabled;
         document.getElementById('my-set-mastery-actions').style.display = enabled ? '' : 'none';
         showShuffleToast(enabled ? 'Practice mode is ON' : 'Practice mode is OFF');
+        updateMasteryStatusBadge();
     }
 
     function toggleSettingsMenu() {

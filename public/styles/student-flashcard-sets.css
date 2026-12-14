@@ -1034,18 +1034,80 @@
 }
 
 /* Quizlet-style mastery tracking (#785), gated behind the Practice toggle
-   in the toolbar below. Buttons use the app's shared .primary-button/
-   .secondary-button classes (not a one-off color pair) so they match every
-   other button in the product. */
+   in the toolbar below. */
 .sfs-mastery-actions {
     display: flex;
     justify-content: center;
-    gap: 12px;
+    gap: 14px;
     margin-top: 16px;
     width: 100%;
     max-width: 640px;
     margin-left: auto;
     margin-right: auto;
+}
+
+/* Icon-only mark buttons (X / check) - a light pill background with a
+   colored icon on top, not a colored button fill. Uses darker red/green
+   shades rather than the raw --danger-color/--success-color tokens: both
+   fail WCAG's 3:1 minimum for icons against this light background
+   (measured 4.05:1 / 2.80:1 - the green in particular is well under), these
+   pass comfortably (6.33:1 / 4.83:1). */
+.sfs-mastery-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 44px;
+    border: none;
+    border-radius: 999px;
+    background: var(--bb-ground, #f2f2f3);
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.sfs-mastery-icon-learning {
+    color: #a52a2a;
+}
+
+.sfs-mastery-icon-learning:hover {
+    background: #fde3e3;
+}
+
+.sfs-mastery-icon-known {
+    color: #1e7a34;
+}
+
+.sfs-mastery-icon-known:hover {
+    background: #e1f3e5;
+}
+
+/* Shows what the student previously marked *this* card, so paging through
+   in shuffled order doesn't leave them guessing which side they already
+   put it on (#785). */
+.sfs-mastery-status-row {
+    text-align: center;
+    min-height: 22px;
+}
+
+.sfs-mastery-status-badge {
+    display: inline-block;
+    padding: 2px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+/* Same darker shades as the icon buttons above - the raw --danger-color/
+   --success-color tokens measured 3.72:1 / 2.71:1 here, both short of
+   WCAG's 4.5:1 text minimum (caught by an axe scan). */
+.sfs-mastery-status-badge.learning {
+    background: #fde3e3;
+    color: #a52a2a;
+}
+
+.sfs-mastery-status-badge.known {
+    background: #e1f3e5;
+    color: #1e7a34;
 }
 
 .sfs-practice-complete {
@@ -1058,9 +1120,65 @@
     text-align: center;
 }
 
-.sfs-practice-complete-summary {
+/* Simple two-segment bar standing in for a full percentage chart - same
+   "how you're doing" information, without a new charting component. */
+.sfs-complete-progress-track {
+    display: flex;
+    height: 10px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--bb-ink-16, #e0e0e0);
+    margin: 1.25rem 0;
+}
+
+.sfs-complete-progress-known {
+    background: var(--success-color, #28a745);
+    height: 100%;
+}
+
+.sfs-complete-progress-learning {
+    background: var(--danger-color, #dc3545);
+    height: 100%;
+}
+
+.sfs-complete-section-heading {
+    text-align: left;
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
     color: var(--bb-ink-70, #666);
-    margin-bottom: 1.5rem;
+    margin: 1.5rem 0 0.75rem;
+}
+
+.sfs-complete-stats {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sfs-complete-stat {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+.sfs-complete-stat-known {
+    background: #e1f3e5;
+    color: #1e7a34;
+}
+
+.sfs-complete-stat-learning {
+    background: #fde3e3;
+    color: #a52a2a;
+}
+
+.sfs-complete-stat-neutral {
+    background: var(--bb-ground, #f2f2f3);
+    color: var(--bb-ink-70, #666);
 }
 
 .sfs-practice-complete-actions {
