@@ -540,11 +540,18 @@ async function removeFlashcardEditorRow(button) {
  * the toggle in that state, not something toggling off-then-on-again (or a
  * same-state click) stands in for.
  */
-function toggleFlashcardPublish(unitName, checkbox) {
-    if (checkbox.checked) {
-        publishFlashcardDeck(unitName, checkbox);
-    } else {
-        unpublishFlashcardDeck(unitName, checkbox);
+async function toggleFlashcardPublish(unitName, checkbox) {
+    const ok = checkbox.checked
+        ? await publishFlashcardDeck(unitName, checkbox)
+        : await unpublishFlashcardDeck(unitName, checkbox);
+    // A failed publish/unpublish leaves the switch showing whatever the
+    // instructor just clicked it to (native checkbox behavior). Set it back
+    // to the deck's actual (unchanged) state here rather than re-rendering
+    // the section, which would rebuild the editor from the last saved draft
+    // and drop any unsaved edits. Done here, not in publishFlashcardDeck,
+    // because that is also called by the "Publish draft" button.
+    if (!ok) {
+        checkbox.checked = Boolean(flashcardDecksByUnit.get(unitName)?.isPublished);
     }
 }
 
@@ -562,12 +569,13 @@ async function publishFlashcardDeck(unitName, button) {
         flashcardDecksByUnit.set(unitName, result.data);
         renderInstructorFlashcardSection(unitName);
         showNotification('Flashcard deck published to students.', 'success');
+        return true;
     } catch (error) {
-        // Without this, a failed publish leaves the toggle showing whatever
-        // the instructor just clicked it to (native checkbox behavior),
-        // which may no longer match the deck's actual (unchanged) state.
-        renderInstructorFlashcardSection(unitName);
+        // No re-render here: it would rebuild the editor from the last saved
+        // draft and lose unsaved edits. toggleFlashcardPublish resets the
+        // switch when the failure came from it.
         showNotification(error.message, 'error');
+        return false;
     } finally {
         button.removeAttribute('aria-busy');
     }
@@ -585,11 +593,11 @@ async function unpublishFlashcardDeck(unitName, button) {
         flashcardDecksByUnit.set(unitName, result.data);
         renderInstructorFlashcardSection(unitName);
         showNotification('Flashcard deck unpublished.', 'success');
+        return true;
     } catch (error) {
-        // Same reasoning as publishFlashcardDeck's catch above - re-render so
-        // the toggle reflects the deck's actual state, not the failed click.
-        renderInstructorFlashcardSection(unitName);
+        // Same reasoning as publishFlashcardDeck's catch above.
         showNotification(error.message, 'error');
+        return false;
     } finally {
         button.removeAttribute('aria-busy');
     }

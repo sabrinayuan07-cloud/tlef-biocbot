@@ -165,10 +165,13 @@ async function addManualCard(db, courseId, lectureName, card, userId) {
             $set: {
                 draftCards,
                 hasDraft: true,
-                isStale: false,
                 updatedAt: now
             },
+            // isStale only on insert: adding a hand-written card doesn't
+            // regenerate the deck from the new materials, so an existing
+            // "Materials changed" warning must survive (as in updateDraft).
             $setOnInsert: {
+                isStale: false,
                 deckId: createId('deck'),
                 title: `${lectureName} Flashcards`,
                 draftSourceDocumentIds: [],

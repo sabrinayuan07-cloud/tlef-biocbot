@@ -287,4 +287,43 @@ test.describe('instructor flashcard editor', () => {
         await toggle.click();
         await expect(page.locator('#flashcard-status-unit-1')).toHaveText('Published v2');
     });
+    test('a failed publish resets the toggle and keeps unsaved edits in the editor', async ({ page }) => {
+        await loadHarness(page, {
+            deckId: 'deck1',
+            courseId: 'C1',
+            lectureName: 'Unit 1',
+            title: 'Unit 1 Flashcards',
+            hasDraft: true,
+            isPublished: false,
+            isStale: false,
+            publishedVersion: 0,
+            draftCards: [card('fc1', 'First card')],
+            publishedCards: []
+        });
+        // The server rejects the save that publishing runs first (a card
+        // with no back), the same way the real route does.
+        await page.evaluate(() => {
+            const testWindow = /** @type {any} */ (window);
+            const realFetch = testWindow.fetch;
+            testWindow.fetch = async (/** @type {any} */ url, /** @type {any} */ options = {}) => {
+                if ((options.method || 'GET') === 'PUT') {
+                    return { ok: false, json: async () => ({ success: false, message: 'Every flashcard needs a front and back' }) };
+                }
+                return realFetch(url, options);
+            };
+        });
+
+        await page.locator('.flashcard-add-btn').click();
+        await expect(page.locator('.flashcard-editor-row')).toHaveCount(2);
+        await page.locator('.flashcard-front-input').nth(1).fill('Half-typed card');
+
+        const toggle = page.locator('#flashcard-publish-unit-1');
+        await toggle.click();
+
+        await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).testFlashcardState.notifications
+            .some((/** @type {any} */ n) => n.type === 'error'))).toBe(true);
+        await expect(toggle).not.toBeChecked();
+        await expect(page.locator('.flashcard-editor-row')).toHaveCount(2);
+        await expect(page.locator('.flashcard-front-input').nth(1)).toHaveValue('Half-typed card');
+    });
 });

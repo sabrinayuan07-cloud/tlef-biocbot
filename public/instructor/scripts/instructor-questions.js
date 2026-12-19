@@ -1180,10 +1180,19 @@ async function convertQuestionToFlashcard(week, questionId) {
         // The deck comes back fully re-rendered from the server below,
         // which would otherwise silently drop any edits already sitting
         // unsaved in that unit's flashcard editor - persist them first if
-        // there's an editable draft to lose. No deck yet (the common case -
-        // this is also how a unit's first flashcard gets created) just
-        // skips straight to the conversion below.
-        if (flashcardDecksByUnit.get(week)?.hasDraft) {
+        // there's an editable draft to lose. That's the same condition as
+        // the editor's isEditableDraft: a pending draft, or an unpublished
+        // deck whose saved cards are shown as an editable draft. No deck yet
+        // (the common case - this is also how a unit's first flashcard gets
+        // created) just skips straight to the conversion below.
+        const existingDeck = flashcardDecksByUnit.get(week);
+        const hasEditableDraft = Boolean(existingDeck?.deckId) && (
+            existingDeck.hasDraft
+            || (!existingDeck.isPublished
+                && Array.isArray(existingDeck.publishedCards)
+                && existingDeck.publishedCards.length > 0)
+        );
+        if (hasEditableDraft) {
             await saveFlashcardDraft(week, { quiet: true });
         }
 

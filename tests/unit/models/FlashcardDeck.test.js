@@ -340,6 +340,29 @@ describe('FlashcardDeck', () => {
         expect(updated.draftCards[2]).toMatchObject({ front: 'A manually added card', back: 'Its answer' });
     });
 
+    test('addManualCard keeps an existing "Materials changed" (isStale) flag', async () => {
+        const db = memoryDb({});
+        await FlashcardDeck.saveGeneratedDraft(db, {
+            courseId: 'C1', lectureName: 'Unit 1', cards: sampleCards(), generatedBy: 'i1'
+        });
+        await FlashcardDeck.markUnitStale(db, 'C1', 'Unit 1');
+
+        const updated = await FlashcardDeck.addManualCard(db, 'C1', 'Unit 1', {
+            front: 'A converted question', back: 'Its answer'
+        }, 'i1');
+
+        expect(updated.isStale).toBe(true);
+    });
+
+    test('addManualCard starts a brand-new deck as not stale', async () => {
+        const db = memoryDb({});
+        const deck = await FlashcardDeck.addManualCard(db, 'C1', 'Unit 1', {
+            front: 'First card', back: 'First answer'
+        }, 'i1');
+
+        expect(deck.isStale).toBe(false);
+    });
+
     test('addManualCard rejects pushing a deck past MAX_CARD_COUNT', async () => {
         const db = memoryDb({});
         const cards = Array.from({ length: FlashcardDeck.MAX_CARD_COUNT }, (_, i) => ({
