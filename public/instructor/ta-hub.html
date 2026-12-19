@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="../styles/documents.css">
     <link rel="stylesheet" href="./styles/components.css">
     <link rel="stylesheet" href="./styles/ta-hub.css">
+    <link rel="stylesheet" href="../styles/confirm-dialog.css">
 </head>
 <body class="instructor-app">
     <p class="skip-link"><a href="#main">Skip to main content</a></p>
@@ -106,7 +107,8 @@
                         <span id="batch-ta-selection-count" class="batch-selection-count">0 selected</span>
                     </div>
                     <div class="batch-ta-actions">
-                        <select id="batch-ta-preset-select" aria-label="Permission preset to apply to selected TAs"></select>
+                        <label for="batch-ta-preset-select" class="batch-ta-preset-label">Permission preset</label>
+                        <select id="batch-ta-preset-select"></select>
                         <button type="button" id="batch-apply-ta-preset" class="primary-button" disabled
                                 title="Applies the chosen preset to every selected TA">Apply to Selected</button>
                         <button type="button" id="batch-cancel-ta-selection" class="secondary-button" disabled

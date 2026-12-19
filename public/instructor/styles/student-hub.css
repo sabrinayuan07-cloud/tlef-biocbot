@@ -838,11 +838,21 @@ body.pseudonym-modal-open {
     cursor: not-allowed;
 }
 
+/* Wraps the checkbox so its accessible name comes from visually-hidden
+   label text rather than aria-label. */
+.student-select-label {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    margin-right: 0.5rem;
+    cursor: pointer;
+}
+
 .student-select-checkbox {
     /* style.css's global `input, select, textarea { width: 100% }` reaches
        checkboxes too and inflates them in a flex row - pin it back down. */
     width: 16px;
     height: 16px;
     flex-shrink: 0;
-    margin-right: 0.5rem;
+    margin: 0;
 }

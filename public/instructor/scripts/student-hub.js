@@ -515,6 +515,8 @@ async function loadStudents(courseId) {
         currentTAs = courseTAs.map(ta => ({ ...ta, isTA: true }));
         const taIds = new Set(currentTAs.map(ta => ta.userId));
         currentStudents = students.filter(s => !taIds.has(s.userId));
+        // A bulk selection belongs to the course it was made in.
+        selectedStudentIds.clear();
 
         // 4. Fetch cumulative Topic Dashboard time per student (#706)
         try {
@@ -1499,7 +1501,10 @@ function renderStudents(courseId) {
             <div class="student-card">
                 <div class="student-header">
                     <div style="display: flex; align-items: center; gap: 10px;">
-                        ${isTA ? '' : `<input type="checkbox" class="student-select-checkbox" data-student-id="${escapeHTML(s.userId)}" aria-label="Select ${escapeHTML(s.displayName || s.username || s.userId)} for a bulk action" onchange="toggleStudentSelection('${escapeHTML(s.userId)}', this.checked)">`}
+                        <label class="student-select-label">
+                            <input type="checkbox" class="student-select-checkbox" data-student-id="${escapeHTML(s.userId)}" ${selectedStudentIds.has(s.userId) ? 'checked' : ''} onchange="toggleStudentSelection('${escapeHTML(s.userId)}', this.checked)">
+                            <span class="visually-hidden">Select ${escapeHTML(s.displayName || s.username || s.userId)}</span>
+                        </label>
                         <h3 class="student-name">${escapeHTML(s.displayName || s.username || s.userId)}</h3>
                         ${needsAttention(s) ? '<span class="badge badge-warning" style="background: #dc3545; color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.8em;">Needs attention</span>' : ''}
                     </div>
@@ -1551,10 +1556,17 @@ function renderStudents(courseId) {
 
 /**
  * Bulk enroll/unenroll (#690): selection + "select all" + Enroll/Unenroll
- * Selected + Cancel. Mirrors the Flagged Content batch-resolve pattern -
- * fans out over the existing single-student enrollment endpoint rather than
- * a new bulk route.
+ * Selected + Cancel, sent as one request to the bulk
+ * PUT /api/courses/:courseId/student-enrollment route.
  */
+
+// Enroll/Unenroll/Cancel all disable themselves once the selection is
+// cleared, which would drop keyboard focus to the page. Move it to the
+// always-enabled "Select all" checkbox at the start of the same toolbar.
+function focusStudentSelectAll() {
+    document.getElementById('batch-select-all-students')?.focus();
+}
+
 function toggleStudentSelection(studentId, checked) {
     if (checked) {
         selectedStudentIds.add(studentId);
@@ -1608,6 +1620,7 @@ function cancelStudentSelection() {
         checkbox.checked = false;
     });
     updateBatchStudentControlsUI();
+    focusStudentSelectAll();
 }
 
 async function batchSetEnrollment(enrolled) {
@@ -1621,7 +1634,10 @@ async function batchSetEnrollment(enrolled) {
     );
     if (!confirmed) return;
 
-    const courseId = document.getElementById('student-course-select')?.value || localStorage.getItem('selectedCourseId');
+    // The course whose roster is on screen (set by loadStudents). The legacy
+    // course <select> is hidden and can be empty when the course comes from
+    // ?courseId=, and localStorage can name a different course entirely.
+    const courseId = currentStudentCourseId;
     if (!courseId) {
         showNotification('No course selected.', 'error');
         return;
@@ -1662,8 +1678,8 @@ async function batchSetEnrollment(enrolled) {
         showNotification(`Failed to ${actionLabel.toLowerCase()} the selected students: ${error.message}`, 'error');
     }
 
-    const courseIdForRender = document.getElementById('student-course-select')?.value || courseId;
-    renderStudents(courseIdForRender);
+    renderStudents(courseId);
+    focusStudentSelectAll();
 }
 
 window.toggleStudentSelection = toggleStudentSelection;

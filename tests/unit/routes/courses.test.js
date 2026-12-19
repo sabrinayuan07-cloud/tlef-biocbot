@@ -619,6 +619,38 @@ describe('TA removal and permissions', () => {
             t2: { materials: false, questions: false, flags: false, roster: false, transcripts: false, settings: false, roleLabel: 'custom' },
         });
     });
+    describe('PUT /:courseId/ta-permissions — bulk preset (#690)', () => {
+        test('400 for a missing/empty taIds, non-string ids, or an unknown preset', async () => {
+            const put = body => request(app({ db: taDb(), user: instructor })).put('/C1/ta-permissions').send(body);
+            expect((await put({ role: 'grader' })).status).toBe(400);
+            expect((await put({ taIds: [], role: 'grader' })).status).toBe(400);
+            expect((await put({ taIds: [{ id: 't1' }], role: 'grader' })).status).toBe(400);
+            expect((await put({ taIds: [''], role: 'grader' })).status).toBe(400);
+            expect((await put({ taIds: ['t1'], role: 'not-a-preset' })).status).toBe(400);
+        });
+
+        test('401 without a user, 403 for a non-instructor or someone else\'s course', async () => {
+            const body = { taIds: ['t1'], role: 'grader' };
+            expect((await request(app({ db: taDb() })).put('/C1/ta-permissions').send(body)).status).toBe(401);
+            expect((await request(app({ db: taDb(), user: ta })).put('/C1/ta-permissions').send(body)).status).toBe(403);
+            expect((await request(app({ db: taDb(), user: otherInstructor })).put('/C1/ta-permissions').send(body)).status).toBe(403);
+        });
+
+        test('applies the preset to every TA in the course and reports a TA not in the course as failed', async () => {
+            const db = taDb({ tas: ['t1', 't2'] });
+            const res = await request(app({ db, user: instructor })).put('/C1/ta-permissions')
+                .send({ taIds: ['t1', 't2', 'not-a-ta'], role: 'grader' });
+            expect(res.status).toBe(200);
+            expect(res.body.data.succeeded).toEqual(['t1', 't2']);
+            expect(res.body.data.failed).toEqual([{ taId: 'not-a-ta', error: 'TA is not assigned to this course' }]);
+
+            const stored = (await db.collection('courses').findOne({ courseId: 'C1' })).taPermissions;
+            for (const id of ['t1', 't2']) {
+                expect(stored[id]).toMatchObject({ materials: false, questions: false, flags: true, roster: true, transcripts: false, settings: false });
+            }
+            expect(stored).not.toHaveProperty('not-a-ta');
+        });
+    });
 });
 
 describe('student enrollment management', () => {
@@ -635,6 +667,43 @@ describe('student enrollment management', () => {
         expect(res.status).toBe(200);
         expect(res.body.data).toEqual({ courseId: 'C1', studentId: 's1', enrolled: false });
         expect((await db.collection('courses').findOne({ courseId: 'C1' })).studentEnrollment.s1.enrolled).toBe(false);
+    });
+
+    test('bulk PUT validates studentIds and enrolled', async () => {
+        const db = memoryDb({ courses: [{ courseId: 'C1', instructorId: 'i1' }] });
+        const put = body => request(app({ db, user: instructor })).put('/C1/student-enrollment').send(body);
+        expect((await put({ enrolled: true })).status).toBe(400);
+        expect((await put({ studentIds: [], enrolled: true })).status).toBe(400);
+        expect((await put({ studentIds: 's1', enrolled: true })).status).toBe(400);
+        expect((await put({ studentIds: ['s1', { id: 's2' }], enrolled: true })).status).toBe(400);
+        expect((await put({ studentIds: ['s1', ''], enrolled: true })).status).toBe(400);
+        expect((await put({ studentIds: ['a.b'], enrolled: true })).status).toBe(400);
+        expect((await put({ studentIds: ['$where'], enrolled: true })).status).toBe(400);
+        expect((await put({ studentIds: ['s1'], enrolled: 'yes' })).status).toBe(400);
+        expect((await db.collection('courses').findOne({ courseId: 'C1' })).studentEnrollment).toBeUndefined();
+    });
+
+    test('bulk PUT requires an instructor who owns the course', async () => {
+        const db = memoryDb({ courses: [{ courseId: 'C1', instructorId: 'i1' }] });
+        const body = { studentIds: ['s1'], enrolled: false };
+        expect((await request(app({ db })).put('/C1/student-enrollment').send(body)).status).toBe(401);
+        expect((await request(app({ db, user: student })).put('/C1/student-enrollment').send(body)).status).toBe(403);
+        expect((await request(app({ db, user: ta })).put('/C1/student-enrollment').send(body)).status).toBe(403);
+        expect((await request(app({ db, user: otherInstructor })).put('/C1/student-enrollment').send(body)).status).toBe(403);
+        expect((await request(app({ db: null, user: instructor })).put('/C1/student-enrollment').send(body)).status).toBe(503);
+    });
+
+    test('bulk PUT persists enrollment for every listed student in one request', async () => {
+        const db = memoryDb({ courses: [{ courseId: 'C1', instructorId: 'i1', studentEnrollment: { s3: { enrolled: true } } }] });
+        const res = await request(app({ db, user: instructor })).put('/C1/student-enrollment')
+            .send({ studentIds: ['s1', 's2'], enrolled: false });
+        expect(res.status).toBe(200);
+        expect(res.body.data).toEqual({ courseId: 'C1', studentIds: ['s1', 's2'], enrolled: false });
+
+        const enrollment = (await db.collection('courses').findOne({ courseId: 'C1' })).studentEnrollment;
+        expect(enrollment.s1.enrolled).toBe(false);
+        expect(enrollment.s2.enrolled).toBe(false);
+        expect(enrollment.s3.enrolled).toBe(true);
     });
 
     test('GET enrollment is student-only and reports explicit bans', async () => {

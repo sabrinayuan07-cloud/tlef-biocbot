@@ -295,7 +295,7 @@ test.describe('Student Hub UI', () => {
         await openStudentHub(page);
 
         const activeCard = studentCard(page, HUB_ACTIVE_STUDENT.displayName);
-        const checkbox = activeCard.locator('input[type="checkbox"]');
+        const checkbox = activeCard.locator('.enroll-toggle input[type="checkbox"]');
         const saveButton = activeCard.locator(`#save-${HUB_ACTIVE_STUDENT.userId}`);
 
         await expect(checkbox).toBeChecked();
@@ -307,7 +307,7 @@ test.describe('Student Hub UI', () => {
         // unsaved toggle must not look saved just because the card was rebuilt.
         await page.locator('#student-search-input').fill(HUB_ACTIVE_STUDENT.displayName);
         const rerenderedCard = studentCard(page, HUB_ACTIVE_STUDENT.displayName);
-        await expect(rerenderedCard.locator('input[type="checkbox"]')).not.toBeChecked();
+        await expect(rerenderedCard.locator('.enroll-toggle input[type="checkbox"]')).not.toBeChecked();
         await expect(rerenderedCard.locator(`#save-${HUB_ACTIVE_STUDENT.userId}`)).toBeEnabled();
 
         await rerenderedCard.locator(`#save-${HUB_ACTIVE_STUDENT.userId}`).click();
@@ -325,6 +325,53 @@ test.describe('Student Hub UI', () => {
 
         const course = await getHubCourse();
         expect(course.studentEnrollment[HUB_ACTIVE_STUDENT.userId].enrolled).toBe(false);
+    });
+
+    test('bulk unenroll: ticking two students and unenrolling them persists both (#690)', async ({ page }) => {
+        await openStudentHub(page);
+
+        const selectFor = (/** @type {string} */ userId) => page.locator(`.student-select-checkbox[data-student-id="${userId}"]`);
+        const unenrollButton = page.locator('#batch-unenroll-students');
+
+        await expect(selectFor(HUB_ACTIVE_STUDENT.userId)).toBeVisible();
+        // Named by its visually-hidden label text, not aria-label.
+        await expect(page.getByRole('checkbox', { name: `Select ${HUB_ACTIVE_STUDENT.displayName}`, exact: true })).toBeVisible();
+        await expect(unenrollButton).toBeDisabled();
+
+        await selectFor(HUB_ACTIVE_STUDENT.userId).check();
+        await selectFor(HUB_XSS_STUDENT.userId).check();
+        await expect(page.locator('#batch-student-selection-count')).toHaveText('2 selected');
+        await expect(unenrollButton).toBeEnabled();
+
+        await unenrollButton.click();
+        await expect(page.locator('#confirm-dialog-message')).toHaveText('Unenroll 2 selected students?');
+        await page.locator('#confirm-dialog-confirm').click();
+
+        await expect(page.locator('.notification.success')).toContainText('2 students unenrolled', { timeout: 10_000 });
+        await expect(page.locator('#batch-student-selection-count')).toHaveText('0 selected');
+        await expect(unenrollButton).toBeDisabled();
+        // The disabled button can't keep focus; it moves to "Select all"
+        // rather than falling to the page.
+        await expect(page.locator('#batch-select-all-students')).toBeFocused();
+        await expect(studentCard(page, HUB_ACTIVE_STUDENT.displayName).locator('.enroll-toggle input[type="checkbox"]'))
+            .not.toBeChecked();
+
+        const course = await getHubCourse();
+        expect(course.studentEnrollment[HUB_ACTIVE_STUDENT.userId].enrolled).toBe(false);
+        expect(course.studentEnrollment[HUB_XSS_STUDENT.userId].enrolled).toBe(false);
+    });
+
+    test('bulk selection survives a search-triggered re-render (#690)', async ({ page }) => {
+        await openStudentHub(page);
+
+        const selectFor = (/** @type {string} */ userId) => page.locator(`.student-select-checkbox[data-student-id="${userId}"]`);
+        await selectFor(HUB_ACTIVE_STUDENT.userId).check();
+
+        await page.locator('#student-search-input').fill(HUB_ACTIVE_STUDENT.displayName);
+        await expect(selectFor(HUB_ACTIVE_STUDENT.userId)).toBeChecked();
+        await page.locator('#student-search-clear').click();
+        await expect(selectFor(HUB_ACTIVE_STUDENT.userId)).toBeChecked();
+        await expect(page.locator('#batch-student-selection-count')).toHaveText('1 selected');
     });
 
     test('escapes student display names instead of injecting markup', async ({ page }) => {

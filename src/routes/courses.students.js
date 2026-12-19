@@ -209,6 +209,10 @@ router.put('/:courseId/student-enrollment/:studentId', async (req, res) => {
     }
 });
 
+function isSafeIdKey(id) {
+    return typeof id === 'string' && id.length > 0 && !id.includes('.') && !id.startsWith('$');
+}
+
 /**
  * PUT /api/courses/:courseId/student-enrollment
  * Bulk-update enrollment for many students at once (#690) in a single
@@ -222,6 +226,12 @@ router.put('/:courseId/student-enrollment', async (req, res) => {
         // Validate
         if (!Array.isArray(studentIds) || studentIds.length === 0) {
             return res.status(400).json({ success: false, message: 'studentIds must be a non-empty array' });
+        }
+        // Each id becomes part of a `studentEnrollment.<id>` field path, so a
+        // non-string would write a key like `studentEnrollment.[object Object]`
+        // and a '.' or leading '$' would nest or be read as an operator.
+        if (!studentIds.every(isSafeIdKey)) {
+            return res.status(400).json({ success: false, message: 'Every studentId must be a non-empty string' });
         }
         if (typeof enrolled !== 'boolean') {
             return res.status(400).json({ success: false, message: 'enrolled must be a boolean' });

@@ -423,8 +423,11 @@ function displayTAs() {
         return `
             <div class="ta-card" data-ta-id="${ta.userId}">
                 <div class="ta-header">
-                    <input type="checkbox" class="ta-select-checkbox" data-ta-id="${ta.userId}" data-course-id="${escapeHTML(ta.courseId)}"
-                           aria-label="Select ${displayLabel} for a bulk action" onchange="toggleTASelection(this.checked)">
+                    <label class="ta-select-label">
+                        <input type="checkbox" class="ta-select-checkbox" data-ta-id="${ta.userId}" data-course-id="${escapeHTML(ta.courseId)}"
+                               onchange="toggleTASelection(this.checked)">
+                        <span class="visually-hidden">Select ${displayLabel}</span>
+                    </label>
                     <h3 class="ta-name">${displayLabel}</h3>
                     <span class="ta-role">TA</span>
                 </div>
@@ -769,11 +772,19 @@ function handleSelectAllTAsChange(checked) {
     updateBatchTAControlsUI();
 }
 
+// Apply/Cancel disable themselves once the selection is cleared, which
+// would drop keyboard focus to the page. Move it to the always-enabled
+// "Select all" checkbox at the start of the same toolbar.
+function focusTASelectAll() {
+    document.getElementById('batch-select-all-tas')?.focus();
+}
+
 function cancelTASelection() {
     document.querySelectorAll('.ta-select-checkbox').forEach(checkbox => {
         checkbox.checked = false;
     });
     updateBatchTAControlsUI();
+    focusTASelectAll();
 }
 
 function populateBatchTAPresetOptions() {
@@ -848,6 +859,7 @@ async function batchApplyPresetToSelectedTAs() {
 
     await loadCurrentTAs();
     updateBatchTAControlsUI();
+    focusTASelectAll();
 }
 
 

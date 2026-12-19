@@ -429,6 +429,12 @@ router.put('/:courseId/ta-permissions', async (req, res) => {
                 message: 'taIds must be a non-empty array'
             });
         }
+        if (!taIds.every(id => typeof id === 'string' && id.length > 0)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Every taId must be a non-empty string'
+            });
+        }
         if (!role || !Object.prototype.hasOwnProperty.call(ROLE_PRESETS, role)) {
             return res.status(400).json({
                 success: false,

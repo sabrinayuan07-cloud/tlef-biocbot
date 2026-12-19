@@ -411,4 +411,42 @@ test.describe('Instructor TA Hub UI', () => {
         );
         await expect(card.locator('.role-preset-picker select')).toHaveValue('custom');
     });
+    test('bulk: applying a preset to the selected TAs updates their permissions (#690)', async ({ page }) => {
+        const taId = await getUserIdByUsername(taUser.username);
+        await seedTAHubCourses([
+            {
+                courseId: COURSE_ID,
+                courseName: COURSE_NAME,
+                tas: [taId],
+            },
+        ]);
+
+        await loginAsInstructor(page);
+        await page.goto('/instructor/ta-hub');
+
+        const card = page.locator('.ta-card', { hasText: taUser.displayName });
+        await expect(card).toBeVisible({ timeout: 15_000 });
+
+        const applyButton = page.locator('#batch-apply-ta-preset');
+        await expect(applyButton).toBeDisabled();
+        // Both controls are named by real <label>s, not aria-label.
+        await expect(page.getByLabel('Permission preset', { exact: true })).toBeVisible();
+        await page.getByRole('checkbox', { name: `Select ${taUser.displayName}`, exact: true }).check();
+        await expect(page.locator('#batch-ta-selection-count')).toHaveText('1 selected');
+
+        await page.getByLabel('Permission preset', { exact: true }).selectOption('grader');
+        await applyButton.click();
+        await expect(page.locator('#confirm-dialog-message')).toHaveText('Apply "Grader" to 1 selected TA?');
+        await page.locator('#confirm-dialog-confirm').click();
+
+        await expect(page.locator('.notification.success')).toContainText('Applied "Grader" to 1 TA.', { timeout: 15_000 });
+        await expect(applyButton).toBeDisabled();
+        await expect(page.locator('#batch-select-all-tas')).toBeFocused();
+
+        const refreshed = page.locator('.ta-card', { hasText: taUser.displayName });
+        await expect(refreshed.locator('.role-preset-picker select')).toHaveValue('grader');
+        await expect(refreshed.locator(`#flags-permission-${taId}`)).toBeChecked();
+        await expect(refreshed.locator(`#roster-permission-${taId}`)).toBeChecked();
+        await expect(refreshed.locator(`#materials-permission-${taId}`)).not.toBeChecked();
+    });
 });
