@@ -163,24 +163,16 @@
                     <div class="sfs-flip-bottom-row">
                         <span class="sfs-flip-bottom-spacer" aria-hidden="true"></span>
                         <div class="sfs-flip-controls">
-                            <button type="button" id="class-set-still-learning" class="sfs-mastery-icon-btn sfs-mastery-icon-learning" aria-label="Mark as still learning" title="Still learning" style="display: none;">
-                                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                            </button>
-                            <button type="button" id="class-set-prev" class="sfs-flip-nav" aria-label="Previous card">←</button>
+                            <button type="button" id="class-set-prev" class="sfs-flip-nav sfs-flip-nav-learning" aria-label="Previous card"><span class="sfs-nav-arrow" aria-hidden="true">←</span><svg class="sfs-nav-mark" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
                             <span id="class-set-progress" class="sfs-flip-progress"></span>
-                            <button type="button" id="class-set-next" class="sfs-flip-nav" aria-label="Next card">→</button>
-                            <button type="button" id="class-set-know-it" class="sfs-mastery-icon-btn sfs-mastery-icon-known" aria-label="Mark as known" title="Know it" style="display: none;">
-                                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                            </button>
+                            <button type="button" id="class-set-next" class="sfs-flip-nav sfs-flip-nav-known" aria-label="Next card"><span class="sfs-nav-arrow" aria-hidden="true">→</span><svg class="sfs-nav-mark" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg></button>
                         </div>
                         <div class="sfs-flip-toolbar-icons">
-                            <label class="sfs-practice-toggle">
-                                <span class="toggle-switch">
-                                    <input type="checkbox" id="class-set-practice-mode-toggle">
-                                    <span class="toggle-slider"></span>
-                                </span>
-                                <span class="toggle-label">Practice</span>
-                            </label>
+                            <!-- Practice-only controls come first: the group is right-aligned, so
+                                 showing them grows it leftwards and nothing else moves (#785). -->
+                            <button type="button" id="class-set-back-card" class="sfs-expand-btn" aria-label="Go back one card" title="Go back one card" style="display: none;">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>
+                            </button>
                             <div class="sfs-settings-wrap" id="class-set-progress-wrap" style="display: none;">
                                 <button type="button" id="class-set-view-progress" class="sfs-expand-btn" aria-label="View progress" title="View progress" aria-haspopup="true" aria-expanded="false">
                                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
@@ -191,6 +183,13 @@
                                     <div class="sfs-progress-row neutral"><span>Cards left</span><strong id="class-set-progress-left">0</strong></div>
                                 </div>
                             </div>
+                            <label class="sfs-practice-toggle">
+                                <span class="toggle-switch">
+                                    <input type="checkbox" id="class-set-practice-mode-toggle">
+                                    <span class="toggle-slider"></span>
+                                </span>
+                                <span class="toggle-label">Practice</span>
+                            </label>
                             <button type="button" id="class-set-shuffle" class="sfs-expand-btn" aria-label="Shuffle cards" title="Shuffle cards" aria-pressed="false">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
                             </button>
@@ -391,24 +390,16 @@
                     <div class="sfs-flip-bottom-row">
                         <span class="sfs-flip-bottom-spacer" aria-hidden="true"></span>
                         <div class="sfs-flip-controls">
-                            <button type="button" id="my-set-practice-still-learning" class="sfs-mastery-icon-btn sfs-mastery-icon-learning" aria-label="Mark as still learning" title="Still learning" style="display: none;">
-                                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                            </button>
-                            <button type="button" id="my-set-practice-prev" class="sfs-flip-nav" aria-label="Previous card">←</button>
+                            <button type="button" id="my-set-practice-prev" class="sfs-flip-nav sfs-flip-nav-learning" aria-label="Previous card"><span class="sfs-nav-arrow" aria-hidden="true">←</span><svg class="sfs-nav-mark" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
                             <span id="my-set-practice-progress" class="sfs-flip-progress"></span>
-                            <button type="button" id="my-set-practice-next" class="sfs-flip-nav" aria-label="Next card">→</button>
-                            <button type="button" id="my-set-practice-know-it" class="sfs-mastery-icon-btn sfs-mastery-icon-known" aria-label="Mark as known" title="Know it" style="display: none;">
-                                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                            </button>
+                            <button type="button" id="my-set-practice-next" class="sfs-flip-nav sfs-flip-nav-known" aria-label="Next card"><span class="sfs-nav-arrow" aria-hidden="true">→</span><svg class="sfs-nav-mark" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg></button>
                         </div>
                         <div class="sfs-flip-toolbar-icons">
-                            <label class="sfs-practice-toggle">
-                                <span class="toggle-switch">
-                                    <input type="checkbox" id="my-set-practice-mode-toggle">
-                                    <span class="toggle-slider"></span>
-                                </span>
-                                <span class="toggle-label">Practice</span>
-                            </label>
+                            <!-- Practice-only controls come first: the group is right-aligned, so
+                                 showing them grows it leftwards and nothing else moves (#785). -->
+                            <button type="button" id="my-set-practice-back-card" class="sfs-expand-btn" aria-label="Go back one card" title="Go back one card" style="display: none;">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>
+                            </button>
                             <div class="sfs-settings-wrap" id="my-set-progress-wrap" style="display: none;">
                                 <button type="button" id="my-set-view-progress" class="sfs-expand-btn" aria-label="View progress" title="View progress" aria-haspopup="true" aria-expanded="false">
                                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
@@ -419,6 +410,13 @@
                                     <div class="sfs-progress-row neutral"><span>Cards left</span><strong id="my-set-progress-left">0</strong></div>
                                 </div>
                             </div>
+                            <label class="sfs-practice-toggle">
+                                <span class="toggle-switch">
+                                    <input type="checkbox" id="my-set-practice-mode-toggle">
+                                    <span class="toggle-slider"></span>
+                                </span>
+                                <span class="toggle-label">Practice</span>
+                            </label>
                             <button type="button" id="my-set-practice-shuffle" class="sfs-expand-btn" aria-label="Shuffle cards" title="Shuffle cards" aria-pressed="false">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
                             </button>

@@ -181,8 +181,8 @@ test.describe('student flashcard sets (#696)', () => {
         await expect(page.getByText('Card one front')).toBeVisible();
 
         await expect(page.locator('#class-set-practice-mode-toggle')).not.toBeChecked();
-        await expect(page.locator('#class-set-know-it')).toBeHidden();
-        await expect(page.locator('#class-set-still-learning')).toBeHidden();
+        await expect(page.getByRole('button', { name: 'Go back one card' })).toBeHidden();
+        await expect(page.getByRole('button', { name: 'Mark as known' })).toHaveCount(0);
 
         await page.keyboard.press('ArrowRight');
         await expect(page.locator('#class-set-progress')).toHaveText('2/3');
@@ -199,9 +199,19 @@ test.describe('student flashcard sets (#696)', () => {
         await page.locator('.sfs-set-card').first().click();
         await expect(page.getByText('Card one front')).toBeVisible();
 
+        // Turning Practice on swaps what the controls show, never where they
+        // are: the Prev/Next pill, the counter and the toggle stay put.
+        const positions = () => page.evaluate(() => ['.sfs-flip-controls', '#class-set-progress', '#class-set-prev', '#class-set-next', '.sfs-practice-toggle', '#class-set-shuffle', '#class-set-flip-card']
+            .map(sel => { const r = document.querySelector('#class-set-study ' + sel).getBoundingClientRect(); return [sel, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }));
+        const before = await positions();
         await page.locator('label.sfs-practice-toggle:has(#class-set-practice-mode-toggle)').click();
         await expect(page.locator('#class-set-practice-mode-toggle')).toBeChecked();
-        await expect(page.locator('#class-set-know-it')).toBeVisible();
+        expect(await positions()).toEqual(before);
+        // Prev/Next are now the red X / green check; the back arrow appears.
+        await expect(page.getByRole('button', { name: 'Mark as known' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Mark as still learning' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Go back one card' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Go back one card' })).toBeDisabled();
         // Space on the focused toggle still toggles it (off, then back on)
         // rather than flipping the card.
         await page.locator('#class-set-practice-mode-toggle').focus();
@@ -210,7 +220,6 @@ test.describe('student flashcard sets (#696)', () => {
         await page.keyboard.press('Space');
         await expect(page.locator('#class-set-practice-mode-toggle')).toBeChecked();
         // Focus is still on the toggle here: the arrows must mark anyway.
-        await expect(page.locator('#class-set-still-learning')).toBeVisible();
 
         // Right = "Know it" and advance.
         await page.keyboard.press('ArrowRight');
@@ -219,22 +228,27 @@ test.describe('student flashcard sets (#696)', () => {
         await page.keyboard.press('ArrowLeft');
         await expect(page.locator('#class-set-progress')).toHaveText('3/3');
 
-        // Prev/Next stay plain navigation with Practice on - no mark sent.
-        await page.getByRole('button', { name: 'Previous card' }).click();
+        // The back arrow goes back one card without sending a mark.
+        await page.getByRole('button', { name: 'Go back one card' }).click();
         await expect(page.locator('#class-set-progress')).toHaveText('2/3');
-        await page.getByRole('button', { name: 'Next card' }).click();
-        await expect(page.locator('#class-set-progress')).toHaveText('3/3');
         expect(marks).toEqual([
             { cardId: 'card1', rating: 'known' },
             { cardId: 'card2', rating: 'learning' }
         ]);
+        // The on-screen red X marks too (card two again), then advances.
+        await page.getByRole('button', { name: 'Mark as still learning' }).click();
+        await expect(page.locator('#class-set-progress')).toHaveText('3/3');
 
-        // The visible button marks the last card and ends the round.
+        // The green check marks the last card; it slides to the back of the
+        // deck before the completion screen appears.
         await page.getByRole('button', { name: 'Mark as known' }).click();
+        await expect(page.locator('#class-set-flip-card')).toHaveClass(/sfs-card-exit-next/);
+        await expect(page.locator('#class-set-complete')).toBeHidden();
         await expect(page.locator('#class-set-complete')).toBeVisible();
         await expect(page.locator('#class-set-complete-known-count')).toHaveText('2');
         await expect(page.locator('#class-set-complete-learning-count')).toHaveText('1');
-        expect(marks).toHaveLength(3);
+        expect(marks).toHaveLength(4);
+        expect(marks[2]).toEqual({ cardId: 'card2', rating: 'learning' });
 
         // Repractice only the card marked "Still learning".
         await page.getByRole('button', { name: 'Practice still-learning cards' }).click();

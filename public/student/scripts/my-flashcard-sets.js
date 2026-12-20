@@ -105,12 +105,21 @@
 
         document.getElementById('my-set-practice-back').addEventListener('click', showList);
         document.getElementById('my-set-practice-flip-card').addEventListener('click', flipPracticeCard);
+        // With Practice on, these two become the red X / green check mark
+        // buttons (#785); otherwise they're plain Prev/Next.
         document.getElementById('my-set-practice-prev').addEventListener('click', (event) => {
-            movePractice(practiceIndex - 1, 'prev');
+            if (practiceModeEnabled) markCurrentCard('learning');
+            else movePractice(practiceIndex - 1, 'prev');
             event.currentTarget.blur();
         });
         document.getElementById('my-set-practice-next').addEventListener('click', (event) => {
-            movePractice(practiceIndex + 1, 'next');
+            if (practiceModeEnabled) markCurrentCard('known');
+            else movePractice(practiceIndex + 1, 'next');
+            event.currentTarget.blur();
+        });
+        // Practice-only "go back one card" - plain navigation, no unmarking.
+        document.getElementById('my-set-practice-back-card').addEventListener('click', (event) => {
+            if (!practiceMarking) movePractice(practiceIndex - 1, 'prev');
             event.currentTarget.blur();
         });
         // Blurring after each click matters here: without it, focus stays on
@@ -162,14 +171,6 @@
             restartPractice();
         });
 
-        document.getElementById('my-set-practice-still-learning').addEventListener('click', (event) => {
-            markCurrentCard('learning');
-            event.currentTarget.blur();
-        });
-        document.getElementById('my-set-practice-know-it').addEventListener('click', (event) => {
-            markCurrentCard('known');
-            event.currentTarget.blur();
-        });
         document.getElementById('my-set-practice-complete-relearn').addEventListener('click', practiceStillLearningOnly);
         document.getElementById('my-set-practice-complete-restart').addEventListener('click', restartWholeSetFromComplete);
         document.getElementById('my-set-practice-complete-back').addEventListener('click', () => {
@@ -1034,9 +1035,7 @@
         practiceMastery = {};
         practiceModeEnabled = false;
         document.getElementById('my-set-practice-mode-toggle').checked = false;
-        document.getElementById('my-set-practice-still-learning').style.display = 'none';
-        document.getElementById('my-set-practice-know-it').style.display = 'none';
-        document.getElementById('my-set-progress-wrap').style.display = 'none';
+        applyPracticeModeUI();
         document.getElementById('my-set-practice-flash').classList.remove('show');
         document.getElementById('my-sets-new-btn').style.display = 'none';
         document.getElementById('my-set-editor').style.display = 'none';
@@ -1071,16 +1070,17 @@
     /**
      * Mark the current card and advance in one motion (#785) - repurposes
      * what used to be plain ArrowLeft/ArrowRight navigation, and backs the
-     * two visible "Still learning"/"Know it" buttons. Disabled mid-request
-     * so a fast double-press can't fire two marks for one card.
+     * X / check buttons. Locked from the request until the card has
+     * finished sliding away, so a fast double-press can't mark one card
+     * twice.
      */
     async function markCurrentCard(rating) {
         const card = practiceCards[practiceIndex];
         if (!card || !card.cardId || practiceMarking) return;
 
         practiceMarking = true;
-        document.getElementById('my-set-practice-still-learning').disabled = true;
-        document.getElementById('my-set-practice-know-it').disabled = true;
+        updateNavButtons();
+        let unlockLater = false;
         try {
             const courseId = getCurrentCourseId();
             const response = await fetch(`/api/student-flashcard-sets/student/${encodeURIComponent(practiceSetId)}/cards/${encodeURIComponent(card.cardId)}/mastery`, {
@@ -1094,21 +1094,33 @@
 
             practiceMastery[card.cardId] = rating;
             showMasteryFlash(rating);
+            unlockLater = true;
+            const unlock = () => {
+                practiceMarking = false;
+                updateNavButtons();
+            };
             if (practiceIndex >= practiceCards.length - 1) {
-                // Let the flash play out over the last card before switching
-                // to the completion screen - otherwise the screen swap is
-                // instant and the flash never gets seen.
-                window.setTimeout(() => showPracticeComplete(), 500);
+                // The last card slides to the back like every other one
+                // before the completion screen replaces it, with a short
+                // pause so the flash over it can still be read.
+                slidePracticeCardAway('next', () => {
+                    window.setTimeout(() => {
+                        document.getElementById('my-set-practice-flip-card').classList.remove('sfs-card-exit-next');
+                        showPracticeComplete();
+                        unlock();
+                    }, 180);
+                });
             } else {
-                movePractice(practiceIndex + 1, 'next');
+                movePractice(practiceIndex + 1, 'next', unlock);
             }
         } catch (error) {
             console.error('Error saving flashcard mastery:', error);
             showNotification(error.message || 'Unable to save progress', 'error');
         } finally {
-            practiceMarking = false;
-            document.getElementById('my-set-practice-still-learning').disabled = false;
-            document.getElementById('my-set-practice-know-it').disabled = false;
+            if (!unlockLater) {
+                practiceMarking = false;
+                updateNavButtons();
+            }
         }
     }
 
@@ -1173,8 +1185,7 @@
         flipCardEl.classList.toggle('is-flipped', practiceFlipped);
         flipCardEl.setAttribute('aria-pressed', String(practiceFlipped));
 
-        document.getElementById('my-set-practice-prev').disabled = practiceIndex <= 0;
-        document.getElementById('my-set-practice-next').disabled = practiceIndex >= practiceCards.length - 1;
+        updateNavButtons();
         document.getElementById('my-set-practice-progress').textContent = practiceCards.length
             ? `${practiceIndex + 1}/${practiceCards.length}`
             : '';
@@ -1402,11 +1413,43 @@
      * kept, not discarded. */
     function togglePracticeMode(enabled) {
         practiceModeEnabled = enabled;
-        document.getElementById('my-set-practice-still-learning').style.display = enabled ? '' : 'none';
-        document.getElementById('my-set-practice-know-it').style.display = enabled ? '' : 'none';
-        document.getElementById('my-set-progress-wrap').style.display = enabled ? '' : 'none';
+        applyPracticeModeUI();
         if (!enabled) closeProgressMenu();
         showShuffleToast(enabled ? 'Practice mode is ON' : 'Practice mode is OFF');
+    }
+
+    /** Practice mode changes what's shown, never where (#785): Prev/Next
+     * swap their arrows for the red X / green check in place, and the
+     * practice-only back + progress buttons appear at the start of the
+     * right-aligned icon group, so nothing else in the row moves. */
+    function applyPracticeModeUI() {
+        document.getElementById('my-set-practice').classList.toggle('sfs-practice-on', practiceModeEnabled);
+        document.getElementById('my-set-practice-back-card').style.display = practiceModeEnabled ? '' : 'none';
+        document.getElementById('my-set-progress-wrap').style.display = practiceModeEnabled ? '' : 'none';
+        updateNavButtons();
+    }
+
+    function updateNavButtons() {
+        const prev = document.getElementById('my-set-practice-prev');
+        const next = document.getElementById('my-set-practice-next');
+        const back = document.getElementById('my-set-practice-back-card');
+        if (practiceModeEnabled) {
+            const noCard = !practiceCards[practiceIndex];
+            prev.disabled = noCard || practiceMarking;
+            next.disabled = noCard || practiceMarking;
+            prev.setAttribute('aria-label', 'Mark as still learning');
+            next.setAttribute('aria-label', 'Mark as known');
+            prev.title = 'Still learning';
+            next.title = 'Know it';
+        } else {
+            prev.disabled = practiceIndex <= 0;
+            next.disabled = practiceIndex >= practiceCards.length - 1;
+            prev.setAttribute('aria-label', 'Previous card');
+            next.setAttribute('aria-label', 'Next card');
+            prev.removeAttribute('title');
+            next.removeAttribute('title');
+        }
+        back.disabled = practiceIndex <= 0 || practiceMarking;
     }
 
     /** Big, brief confirmation of the mark just made (#785) - distinct from
@@ -1483,8 +1526,29 @@
 
     /** Slides/tilts the current card away like it's being tucked behind the
      * deck, swaps the content, then pops the new card back in. */
-    function movePractice(index, direction) {
-        if (index < 0 || index >= practiceCards.length) return;
+    function movePractice(index, direction, onDone) {
+        if (index < 0 || index >= practiceCards.length) {
+            if (onDone) onDone();
+            return;
+        }
+        const flipCardEl = document.getElementById('my-set-practice-flip-card');
+        const exitClass = direction === 'prev' ? 'sfs-card-exit-prev' : 'sfs-card-exit-next';
+        slidePracticeCardAway(direction, () => {
+            practiceIndex = index;
+            renderPracticeCard();
+
+            flipCardEl.classList.remove(exitClass);
+            flipCardEl.classList.add('sfs-card-enter');
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => flipCardEl.classList.remove('sfs-card-enter'));
+            });
+            if (onDone) onDone();
+        });
+    }
+
+    /** The "tuck it behind the deck" exit half of a card change. Leaves the
+     * exit class on; the caller removes it once it's swapped content in. */
+    function slidePracticeCardAway(direction, then) {
         const flipCardEl = document.getElementById('my-set-practice-flip-card');
         const exitClass = direction === 'prev' ? 'sfs-card-exit-prev' : 'sfs-card-exit-next';
 
@@ -1504,16 +1568,7 @@
         }
 
         flipCardEl.classList.add(exitClass);
-        window.setTimeout(() => {
-            practiceIndex = index;
-            renderPracticeCard();
-
-            flipCardEl.classList.remove(exitClass);
-            flipCardEl.classList.add('sfs-card-enter');
-            requestAnimationFrame(() => {
-                requestAnimationFrame(() => flipCardEl.classList.remove('sfs-card-enter'));
-            });
-        }, 220);
+        window.setTimeout(then, 220);
     }
 
     window.MyFlashcardSets = { init, toggleHidden, deleteCard, dismissReport, openSet: openExistingSetEditor };
