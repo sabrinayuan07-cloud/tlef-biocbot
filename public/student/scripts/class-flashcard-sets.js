@@ -145,7 +145,12 @@
                 document.getElementById('class-set-study').classList.remove('sfs-practice-fullscreen');
                 return;
             }
-            if (event.target.closest('input, textarea, select')) return;
+            // A checkbox (e.g. the Practice toggle the student just clicked)
+            // has no arrow-key behavior of its own, so it mustn't swallow the
+            // practice arrows - but Space/Enter must still toggle it, and
+            // text fields and selects keep every key.
+            if (event.target.closest('textarea, select, input:not([type="checkbox"])')) return;
+            if (event.target.closest('input[type="checkbox"]') && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
             // Only repurposed from plain navigation while Practice mode is on
             // (#785): Left marks "Still learning", Right marks "Know it",
             // each marking and advancing in one motion. With the toggle off,

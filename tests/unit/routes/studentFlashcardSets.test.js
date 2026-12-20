@@ -257,6 +257,71 @@ describe('student-flashcard-sets student routes', () => {
         expect(await StudentFlashcardMastery.getMastery(db, 's1', set.setId)).toBeNull();
     });
 
+    test('editing a card\'s text resets every student\'s mastery on that card only', async () => {
+        const StudentFlashcardMastery = require('../../../src/models/StudentFlashcardMastery');
+        const db = courseDb();
+        const set = await seedSet(db, { cards: [{ front: 'Q1', back: 'A1' }, { front: 'Q2', back: 'A2' }] });
+        const [edited, untouched] = set.cards.map(card => card.cardId);
+        for (const user of [studentA, studentB]) {
+            for (const cardId of [edited, untouched]) {
+                await request(app({ db, user })).put(`/student/${set.setId}/cards/${cardId}/mastery`)
+                    .send({ courseId: 'C1', rating: 'known' });
+            }
+        }
+
+        const res = await request(app({ db, user: studentA })).put(`/student/${set.setId}/cards/${edited}`)
+            .send({ courseId: 'C1', front: 'Q1 (fixed)', back: 'A1' });
+        expect(res.status).toBe(200);
+
+        for (const userId of ['s1', 's2']) {
+            const mastery = await StudentFlashcardMastery.getMastery(db, userId, set.setId);
+            expect(mastery.cardMastery).toEqual({ [untouched]: 'known' });
+        }
+    });
+
+    test('saving a card without changing its text keeps mastery', async () => {
+        const StudentFlashcardMastery = require('../../../src/models/StudentFlashcardMastery');
+        const db = courseDb();
+        const set = await seedSet(db);
+        const cardId = set.cards[0].cardId;
+        await request(app({ db, user: studentB })).put(`/student/${set.setId}/cards/${cardId}/mastery`)
+            .send({ courseId: 'C1', rating: 'known' });
+
+        await request(app({ db, user: studentA })).put(`/student/${set.setId}/cards/${cardId}`)
+            .send({ courseId: 'C1', front: '  Q1 ', back: 'A1' });
+
+        expect((await StudentFlashcardMastery.getMastery(db, 's2', set.setId)).cardMastery).toEqual({ [cardId]: 'known' });
+    });
+
+    test('deleting a card removes it from every student\'s mastery', async () => {
+        const StudentFlashcardMastery = require('../../../src/models/StudentFlashcardMastery');
+        const db = courseDb();
+        const set = await seedSet(db, { cards: [{ front: 'Q1', back: 'A1' }, { front: 'Q2', back: 'A2' }] });
+        const [removed, kept] = set.cards.map(card => card.cardId);
+        for (const cardId of [removed, kept]) {
+            await request(app({ db, user: studentB })).put(`/student/${set.setId}/cards/${cardId}/mastery`)
+                .send({ courseId: 'C1', rating: 'learning' });
+        }
+
+        const res = await request(app({ db, user: studentA })).delete(`/student/${set.setId}/cards/${removed}?courseId=C1`);
+        expect(res.status).toBe(200);
+        expect((await StudentFlashcardMastery.getMastery(db, 's2', set.setId)).cardMastery).toEqual({ [kept]: 'learning' });
+    });
+
+    test('a non-author cannot edit a card, and nobody\'s mastery is reset', async () => {
+        const StudentFlashcardMastery = require('../../../src/models/StudentFlashcardMastery');
+        const db = courseDb();
+        const set = await seedSet(db);
+        const cardId = set.cards[0].cardId;
+        await request(app({ db, user: studentB })).put(`/student/${set.setId}/cards/${cardId}/mastery`)
+            .send({ courseId: 'C1', rating: 'known' });
+
+        const res = await request(app({ db, user: studentB })).put(`/student/${set.setId}/cards/${cardId}`)
+            .send({ courseId: 'C1', front: 'Hijacked', back: 'Hijacked' });
+        expect(res.status).not.toBe(200);
+        expect((await StudentFlashcardMastery.getMastery(db, 's2', set.setId)).cardMastery).toEqual({ [cardId]: 'known' });
+    });
+
     test('dragging cards into a new order persists via the reorder endpoint', async () => {
         const db = courseDb();
         const set = await seedSet(db, { cards: [{ front: 'Q1', back: 'A1' }, { front: 'Q2', back: 'A2' }] });

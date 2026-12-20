@@ -359,7 +359,14 @@ router.put('/student/:setId/cards/:cardId', async (req, res) => {
         const existing = await StudentFlashcardSet.getSetById(db, req.params.setId);
         assertSetBelongsToCourse(existing, courseId);
 
+        const before = (existing.cards || []).find(card => card.cardId === req.params.cardId);
         const updated = await StudentFlashcardSet.updateCard(db, req.params.setId, req.user.userId, req.params.cardId, { front, back });
+        // Reset everyone's "Know it"/"Still learning" on this card only when
+        // its text actually changed (#785) - not on a save with no edits.
+        const after = updated && (updated.cards || []).find(card => card.cardId === req.params.cardId);
+        if (before && after && (before.front !== after.front || before.back !== after.back)) {
+            await StudentFlashcardMastery.clearCardMastery(db, req.params.setId, req.params.cardId);
+        }
         return res.json({ success: true, message: 'Card updated', data: serializeForAuthor(updated) });
     } catch (error) {
         if (error.status === 404) return res.status(404).json({ success: false, message: error.message });
@@ -381,6 +388,9 @@ router.delete('/student/:setId/cards/:cardId', async (req, res) => {
         assertSetBelongsToCourse(existing, courseId);
 
         const updated = await StudentFlashcardSet.deleteCard(db, req.params.setId, req.user.userId, req.params.cardId);
+        if (updated) {
+            await StudentFlashcardMastery.clearCardMastery(db, req.params.setId, req.params.cardId);
+        }
         return res.json({ success: true, message: 'Card deleted', data: serializeForAuthor(updated) });
     } catch (error) {
         if (error.status === 404) return res.status(404).json({ success: false, message: error.message });

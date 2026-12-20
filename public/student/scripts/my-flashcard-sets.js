@@ -216,7 +216,12 @@
                 document.getElementById('my-set-practice').classList.remove('sfs-practice-fullscreen');
                 return;
             }
-            if (event.target.closest('input, textarea, select')) return;
+            // A checkbox (e.g. the Practice toggle the student just clicked)
+            // has no arrow-key behavior of its own, so it mustn't swallow the
+            // practice arrows - but Space/Enter must still toggle it, and
+            // text fields and selects keep every key.
+            if (event.target.closest('textarea, select, input:not([type="checkbox"])')) return;
+            if (event.target.closest('input[type="checkbox"]') && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
             // Only repurposed from plain navigation while Practice mode is on
             // (#785): Left marks "Still learning", Right marks "Know it",
             // each marking and advancing in one motion. With the toggle off,
@@ -1219,8 +1224,18 @@
             const result = await response.json();
             if (!result.success) throw new Error(result.message || 'Unable to update card');
 
-            card.front = front;
-            card.back = back;
+            // The server resets this card's mastery when its text actually
+            // changed (#785) - mirror that so the progress tally matches.
+            const saved = (result.data && Array.isArray(result.data.cards))
+                ? result.data.cards.find(c => c.cardId === card.cardId)
+                : null;
+            const savedFront = saved ? saved.front : front;
+            const savedBack = saved ? saved.back : back;
+            if (savedFront !== card.front || savedBack !== card.back) {
+                delete practiceMastery[card.cardId];
+            }
+            card.front = savedFront;
+            card.back = savedBack;
             closeCardEditModal();
             renderPracticeCard();
             showNotification('Card updated', 'success');

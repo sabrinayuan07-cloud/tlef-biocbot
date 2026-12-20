@@ -122,6 +122,150 @@ test.describe('student flashcard sets (#696)', () => {
         await expect(page.locator('#class-set-progress')).toHaveText('2/2');
     });
 
+    /**
+     * Mocks a 3-card Class Set plus its mastery endpoints (#785). Returns
+     * the list of mastery PUTs the page sends, in order.
+     * @param {import('@playwright/test').Page} page
+     * @param {Record<string, string>} [savedMastery]
+     */
+    async function mockMasterySet(page, savedMastery = {}) {
+        /** @type {{ cardId: string, rating: string }[]} */
+        const marks = [];
+        await page.route('**/api/student-flashcard-sets/student?**', async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    success: true,
+                    data: [{ setId: 'set1', title: 'Midterm 1', unitNames: ['Unit 1'], authorName: 'Alice', isOwn: false, cardCount: 3, createdAt: new Date().toISOString() }]
+                })
+            });
+        });
+        await page.route('**/api/student-flashcard-sets/student/set1?**', async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    success: true,
+                    data: {
+                        setId: 'set1', title: 'Midterm 1', unitNames: ['Unit 1'], authorName: 'Alice',
+                        cards: [
+                            { cardId: 'card1', front: 'Card one front', back: 'Card one back' },
+                            { cardId: 'card2', front: 'Card two front', back: 'Card two back' },
+                            { cardId: 'card3', front: 'Card three front', back: 'Card three back' }
+                        ]
+                    }
+                })
+            });
+        });
+        const mastery = { ...savedMastery };
+        await page.route('**/api/student-flashcard-sets/student/set1/mastery?**', async route => {
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: mastery }) });
+        });
+        await page.route(/\/api\/student-flashcard-sets\/student\/set1\/cards\/([^/]+)\/mastery$/, async route => {
+            const cardId = /cards\/([^/]+)\/mastery/.exec(route.request().url())[1];
+            const { rating } = route.request().postDataJSON();
+            marks.push({ cardId, rating });
+            mastery[cardId] = rating;
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: mastery }) });
+        });
+        return marks;
+    }
+
+    test('Class Sets mastery (#785): with Practice off, arrow keys only navigate and nothing is marked', async ({ page }) => {
+        const marks = await mockMasterySet(page);
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'Class Sets' }).click();
+        await page.locator('.sfs-set-card').first().click();
+        await expect(page.getByText('Card one front')).toBeVisible();
+
+        await expect(page.locator('#class-set-practice-mode-toggle')).not.toBeChecked();
+        await expect(page.locator('#class-set-know-it')).toBeHidden();
+        await expect(page.locator('#class-set-still-learning')).toBeHidden();
+
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator('#class-set-progress')).toHaveText('2/3');
+        await page.keyboard.press('ArrowLeft');
+        await expect(page.locator('#class-set-progress')).toHaveText('1/3');
+        expect(marks).toEqual([]);
+    });
+
+    test('Class Sets mastery (#785): Right/Left mark and advance, then relearn only the still-learning cards', async ({ page }) => {
+        const marks = await mockMasterySet(page);
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'Class Sets' }).click();
+        await page.locator('.sfs-set-card').first().click();
+        await expect(page.getByText('Card one front')).toBeVisible();
+
+        await page.locator('label.sfs-practice-toggle:has(#class-set-practice-mode-toggle)').click();
+        await expect(page.locator('#class-set-practice-mode-toggle')).toBeChecked();
+        await expect(page.locator('#class-set-know-it')).toBeVisible();
+        // Space on the focused toggle still toggles it (off, then back on)
+        // rather than flipping the card.
+        await page.locator('#class-set-practice-mode-toggle').focus();
+        await page.keyboard.press('Space');
+        await expect(page.locator('#class-set-practice-mode-toggle')).not.toBeChecked();
+        await page.keyboard.press('Space');
+        await expect(page.locator('#class-set-practice-mode-toggle')).toBeChecked();
+        // Focus is still on the toggle here: the arrows must mark anyway.
+        await expect(page.locator('#class-set-still-learning')).toBeVisible();
+
+        // Right = "Know it" and advance.
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator('#class-set-progress')).toHaveText('2/3');
+        // Left = "Still learning" and advance.
+        await page.keyboard.press('ArrowLeft');
+        await expect(page.locator('#class-set-progress')).toHaveText('3/3');
+
+        // Prev/Next stay plain navigation with Practice on - no mark sent.
+        await page.getByRole('button', { name: 'Previous card' }).click();
+        await expect(page.locator('#class-set-progress')).toHaveText('2/3');
+        await page.getByRole('button', { name: 'Next card' }).click();
+        await expect(page.locator('#class-set-progress')).toHaveText('3/3');
+        expect(marks).toEqual([
+            { cardId: 'card1', rating: 'known' },
+            { cardId: 'card2', rating: 'learning' }
+        ]);
+
+        // The visible button marks the last card and ends the round.
+        await page.getByRole('button', { name: 'Mark as known' }).click();
+        await expect(page.locator('#class-set-complete')).toBeVisible();
+        await expect(page.locator('#class-set-complete-known-count')).toHaveText('2');
+        await expect(page.locator('#class-set-complete-learning-count')).toHaveText('1');
+        expect(marks).toHaveLength(3);
+
+        // Repractice only the card marked "Still learning".
+        await page.getByRole('button', { name: 'Practice still-learning cards' }).click();
+        await expect(page.locator('#class-set-complete')).toBeHidden();
+        await expect(page.locator('#class-set-progress')).toHaveText('1/1');
+        await expect(page.getByText('Card two front')).toBeVisible();
+
+        // Knowing it now finishes with nothing left to relearn.
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator('#class-set-complete')).toBeVisible();
+        await expect(page.locator('#class-set-complete-known-count')).toHaveText('1');
+        await expect(page.locator('#class-set-complete-learning-count')).toHaveText('0');
+        await expect(page.getByRole('button', { name: 'Practice still-learning cards' })).toBeHidden();
+        expect(marks.at(-1)).toEqual({ cardId: 'card2', rating: 'known' });
+    });
+
+    test('Class Sets mastery (#785): marks saved in an earlier session show in the progress tally', async ({ page }) => {
+        await mockMasterySet(page, { card1: 'known', card3: 'learning' });
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'Class Sets' }).click();
+        await page.locator('.sfs-set-card').first().click();
+        await expect(page.getByText('Card one front')).toBeVisible();
+
+        await page.locator('label.sfs-practice-toggle:has(#class-set-practice-mode-toggle)').click();
+        await page.getByRole('button', { name: 'View progress' }).click();
+        await expect(page.locator('#class-set-progress-known')).toHaveText('1');
+        await expect(page.locator('#class-set-progress-learning')).toHaveText('1');
+        await expect(page.locator('#class-set-progress-left')).toHaveText('1');
+    });
+
     test('My Sets: create a set spanning multiple units', async ({ page }) => {
         await page.route('**/api/student-flashcard-sets/student/mine?**', async route => {
             await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) });

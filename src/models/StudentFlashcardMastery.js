@@ -67,9 +67,23 @@ async function deleteMasteryForSet(db, setId) {
     await getMasteryCollection(db).deleteMany({ setId });
 }
 
+/**
+ * Forget every student's mark on one card (#785). Called when the author
+ * changes the card's text - a "Know it" earned against the old wording no
+ * longer says anything about the new one - and when the card is deleted, so
+ * a removed card doesn't linger in anyone's progress.
+ */
+async function clearCardMastery(db, setId, cardId) {
+    await getMasteryCollection(db).updateMany(
+        { setId },
+        { $unset: { [`cardMastery.${cardId}`]: '' }, $set: { updatedAt: new Date() } }
+    );
+}
+
 module.exports = {
     ensureIndexes,
     getMastery,
     markCard,
+    clearCardMastery,
     deleteMasteryForSet
 };
