@@ -1437,9 +1437,16 @@
     cursor: pointer;
 }
 
-.sfs-expand-btn:hover {
+.sfs-expand-btn:hover:not(:disabled) {
     background: var(--bb-ground, #f2f2f3);
     border-color: var(--bb-steel, #2c455d);
+}
+
+/* e.g. "Go back one card" on the first card (#785) - same dimmed look as
+   a disabled Prev/Next. */
+.sfs-expand-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
 }
 
 /* Shuffle is a toggle, not a one-shot action - this is the "on" state. */

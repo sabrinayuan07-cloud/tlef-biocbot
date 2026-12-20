@@ -1095,6 +1095,10 @@
             practiceMastery[card.cardId] = rating;
             showMasteryFlash(rating);
             unlockLater = true;
+            // "Know it" sends the card off to the right, "Still learning" to
+            // the left - the same sides as the check / X buttons. The 'prev'
+            // exit animation is the rightward one, 'next' the leftward one.
+            const exitDirection = rating === 'known' ? 'prev' : 'next';
             const unlock = () => {
                 practiceMarking = false;
                 updateNavButtons();
@@ -1103,15 +1107,15 @@
                 // The last card slides to the back like every other one
                 // before the completion screen replaces it, with a short
                 // pause so the flash over it can still be read.
-                slidePracticeCardAway('next', () => {
+                slidePracticeCardAway(exitDirection, () => {
                     window.setTimeout(() => {
-                        document.getElementById('my-set-practice-flip-card').classList.remove('sfs-card-exit-next');
+                        document.getElementById('my-set-practice-flip-card').classList.remove('sfs-card-exit-next', 'sfs-card-exit-prev');
                         showPracticeComplete();
                         unlock();
                     }, 180);
                 });
             } else {
-                movePractice(practiceIndex + 1, 'next', unlock);
+                movePractice(practiceIndex + 1, exitDirection, unlock);
             }
         } catch (error) {
             console.error('Error saving flashcard mastery:', error);

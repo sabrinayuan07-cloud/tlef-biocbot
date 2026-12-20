@@ -211,7 +211,9 @@ test.describe('student flashcard sets (#696)', () => {
         await expect(page.getByRole('button', { name: 'Mark as known' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Mark as still learning' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Go back one card' })).toBeVisible();
+        // First card: nothing to go back to, and it looks it.
         await expect(page.getByRole('button', { name: 'Go back one card' })).toBeDisabled();
+        await expect(page.getByRole('button', { name: 'Go back one card' })).toHaveCSS('opacity', '0.35');
         // Space on the focused toggle still toggles it (off, then back on)
         // rather than flipping the card.
         await page.locator('#class-set-practice-mode-toggle').focus();
@@ -221,11 +223,14 @@ test.describe('student flashcard sets (#696)', () => {
         await expect(page.locator('#class-set-practice-mode-toggle')).toBeChecked();
         // Focus is still on the toggle here: the arrows must mark anyway.
 
-        // Right = "Know it" and advance.
+        // Right = "Know it": the card slides off to the right, then advances.
         await page.keyboard.press('ArrowRight');
+        await expect(page.locator('#class-set-flip-card')).toHaveClass(/sfs-card-exit-prev/);
         await expect(page.locator('#class-set-progress')).toHaveText('2/3');
-        // Left = "Still learning" and advance.
+        await expect(page.getByRole('button', { name: 'Go back one card' })).toBeEnabled();
+        // Left = "Still learning": it slides off to the left.
         await page.keyboard.press('ArrowLeft');
+        await expect(page.locator('#class-set-flip-card')).toHaveClass(/sfs-card-exit-next/);
         await expect(page.locator('#class-set-progress')).toHaveText('3/3');
 
         // The back arrow goes back one card without sending a mark.
@@ -242,7 +247,7 @@ test.describe('student flashcard sets (#696)', () => {
         // The green check marks the last card; it slides to the back of the
         // deck before the completion screen appears.
         await page.getByRole('button', { name: 'Mark as known' }).click();
-        await expect(page.locator('#class-set-flip-card')).toHaveClass(/sfs-card-exit-next/);
+        await expect(page.locator('#class-set-flip-card')).toHaveClass(/sfs-card-exit-prev/);
         await expect(page.locator('#class-set-complete')).toBeHidden();
         await expect(page.locator('#class-set-complete')).toBeVisible();
         await expect(page.locator('#class-set-complete-known-count')).toHaveText('2');
