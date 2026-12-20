@@ -322,6 +322,82 @@ describe('student-flashcard-sets student routes', () => {
         expect((await StudentFlashcardMastery.getMastery(db, 's2', set.setId)).cardMastery).toEqual({ [cardId]: 'known' });
     });
 
+    describe('starred cards (#784)', () => {
+        test('a peer can star and unstar a classmate\'s card, scoped to themselves', async () => {
+            const db = courseDb();
+            const set = await seedSet(db);
+            const cardId = set.cards[0].cardId;
+
+            const starRes = await request(app({ db, user: studentB })).put(`/student/${set.setId}/cards/${cardId}/favorite`)
+                .send({ courseId: 'C1', favorited: true });
+            expect(starRes.status).toBe(200);
+            expect(starRes.body.data).toEqual({ cardIds: [cardId] });
+
+            const getRes = await request(app({ db, user: studentB })).get(`/student/${set.setId}/favorites?courseId=C1`);
+            expect(getRes.body.data).toEqual({ cardIds: [cardId] });
+            // The author's own stars, and the card itself, are untouched.
+            const authorRes = await request(app({ db, user: studentA })).get(`/student/${set.setId}/favorites?courseId=C1`);
+            expect(authorRes.body.data).toEqual({ cardIds: [] });
+            const stored = await StudentFlashcardSet.getSetById(db, set.setId);
+            expect(JSON.stringify(stored)).not.toContain('s2');
+
+            const unstarRes = await request(app({ db, user: studentB })).put(`/student/${set.setId}/cards/${cardId}/favorite`)
+                .send({ courseId: 'C1', favorited: false });
+            expect(unstarRes.body.data).toEqual({ cardIds: [] });
+        });
+
+        test('rejects a non-boolean favorited, a missing courseId, and an unknown card', async () => {
+            const db = courseDb();
+            const set = await seedSet(db);
+            const cardId = set.cards[0].cardId;
+            const put = (path, body) => request(app({ db, user: studentA })).put(path).send(body);
+
+            expect((await put(`/student/${set.setId}/cards/${cardId}/favorite`, { courseId: 'C1', favorited: 'yes' })).status).toBe(400);
+            expect((await put(`/student/${set.setId}/cards/${cardId}/favorite`, { favorited: true })).status).toBe(400);
+            expect((await put(`/student/${set.setId}/cards/not-a-card/favorite`, { courseId: 'C1', favorited: true })).status).toBe(404);
+            expect((await request(app({ db, user: studentA })).get(`/student/${set.setId}/favorites`)).status).toBe(400);
+        });
+
+        test('a private set rejects a peer starring or reading stars', async () => {
+            const db = courseDb();
+            const privateSet = await seedSet(db, { title: 'Private draft', isPrivate: true });
+            const cardId = privateSet.cards[0].cardId;
+
+            expect((await request(app({ db, user: studentB })).put(`/student/${privateSet.setId}/cards/${cardId}/favorite`)
+                .send({ courseId: 'C1', favorited: true })).status).toBe(404);
+            expect((await request(app({ db, user: studentB })).get(`/student/${privateSet.setId}/favorites?courseId=C1`)).status).toBe(404);
+            // ...but the author can star their own private card.
+            expect((await request(app({ db, user: studentA })).put(`/student/${privateSet.setId}/cards/${cardId}/favorite`)
+                .send({ courseId: 'C1', favorited: true })).status).toBe(200);
+        });
+
+        test('a student outside the course cannot star', async () => {
+            const db = courseDb();
+            const set = await seedSet(db);
+            const outsider = { userId: 's9', role: 'student' };
+            const res = await request(app({ db, user: outsider })).put(`/student/${set.setId}/cards/${set.cards[0].cardId}/favorite`)
+                .send({ courseId: 'C1', favorited: true });
+            expect(res.status).toBeGreaterThanOrEqual(400);
+        });
+
+        test('deleting a card or the set removes its stars', async () => {
+            const StudentFlashcardFavorite = require('../../../src/models/StudentFlashcardFavorite');
+            const db = courseDb();
+            const set = await seedSet(db, { cards: [{ front: 'Q1', back: 'A1' }, { front: 'Q2', back: 'A2' }] });
+            const [removed, kept] = set.cards.map(card => card.cardId);
+            for (const cardId of [removed, kept]) {
+                await request(app({ db, user: studentB })).put(`/student/${set.setId}/cards/${cardId}/favorite`)
+                    .send({ courseId: 'C1', favorited: true });
+            }
+
+            await request(app({ db, user: studentA })).delete(`/student/${set.setId}/cards/${removed}?courseId=C1`);
+            expect(await StudentFlashcardFavorite.getFavoriteCardIds(db, 's2', set.setId)).toEqual([kept]);
+
+            await request(app({ db, user: studentA })).delete(`/student/${set.setId}?courseId=C1`);
+            expect(await StudentFlashcardFavorite.getFavoriteCardIds(db, 's2', set.setId)).toEqual([]);
+        });
+    });
+
     test('dragging cards into a new order persists via the reorder endpoint', async () => {
         const db = courseDb();
         const set = await seedSet(db, { cards: [{ front: 'Q1', back: 'A1' }, { front: 'Q2', back: 'A2' }] });

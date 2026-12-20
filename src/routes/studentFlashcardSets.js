@@ -9,6 +9,7 @@ const router = express.Router();
 const CourseModel = require('../models/Course');
 const StudentFlashcardSet = require('../models/StudentFlashcardSet');
 const StudentFlashcardMastery = require('../models/StudentFlashcardMastery');
+const StudentFlashcardFavorite = require('../models/StudentFlashcardFavorite');
 const { hasPermission } = require('../services/permissions');
 
 router.use(express.json());
@@ -300,6 +301,7 @@ router.delete('/student/:setId', async (req, res) => {
 
         await StudentFlashcardSet.deleteSet(db, req.params.setId, req.user.userId);
         await StudentFlashcardMastery.deleteMasteryForSet(db, req.params.setId);
+        await StudentFlashcardFavorite.deleteFavoritesForSet(db, req.params.setId);
         return res.json({ success: true, message: 'Flashcard set deleted' });
     } catch (error) {
         if (error.status === 404) return res.status(404).json({ success: false, message: error.message });
@@ -390,6 +392,7 @@ router.delete('/student/:setId/cards/:cardId', async (req, res) => {
         const updated = await StudentFlashcardSet.deleteCard(db, req.params.setId, req.user.userId, req.params.cardId);
         if (updated) {
             await StudentFlashcardMastery.clearCardMastery(db, req.params.setId, req.params.cardId);
+            await StudentFlashcardFavorite.removeCardFromFavorites(db, req.params.setId, req.params.cardId);
         }
         return res.json({ success: true, message: 'Card deleted', data: serializeForAuthor(updated) });
     } catch (error) {
@@ -527,6 +530,69 @@ router.put('/student/:setId/cards/:cardId/mastery', async (req, res) => {
         if (error.status === 404) return res.status(404).json({ success: false, message: error.message });
         console.error('Error saving flashcard mastery:', error);
         return res.status(500).json({ success: false, message: 'Unable to save progress' });
+    }
+});
+
+/**
+ * Starred cards (#784). A star is the viewer's own bookmark, so the only
+ * permission needed is being able to view the set - the same visibility
+ * rule as mastery above (a private set is its author's alone).
+ */
+router.get('/student/:setId/favorites', async (req, res) => {
+    try {
+        const { courseId } = req.query;
+        if (!courseId) return res.status(400).json({ success: false, message: 'courseId is required' });
+        const db = req.app.locals.db;
+        const course = await requireStudentCourse(db, req, res, courseId);
+        if (!course) return;
+
+        const existing = await StudentFlashcardSet.getSetById(db, req.params.setId);
+        assertSetBelongsToCourse(existing, courseId);
+        if (existing.isPrivate === true && existing.authorId !== req.user.userId) {
+            return res.status(404).json({ success: false, message: 'Flashcard set not found' });
+        }
+
+        const cardIds = await StudentFlashcardFavorite.getFavoriteCardIds(db, req.user.userId, req.params.setId);
+        return res.json({ success: true, data: { cardIds } });
+    } catch (error) {
+        if (error.status === 404) return res.status(404).json({ success: false, message: error.message });
+        console.error('Error loading starred flashcards:', error);
+        return res.status(500).json({ success: false, message: 'Unable to load starred cards' });
+    }
+});
+
+router.put('/student/:setId/cards/:cardId/favorite', async (req, res) => {
+    try {
+        const { courseId, favorited } = req.body;
+        if (!courseId) return res.status(400).json({ success: false, message: 'courseId is required' });
+        if (typeof favorited !== 'boolean') {
+            return res.status(400).json({ success: false, message: 'favorited must be a boolean' });
+        }
+        const db = req.app.locals.db;
+        const course = await requireStudentCourse(db, req, res, courseId);
+        if (!course) return;
+
+        const existing = await StudentFlashcardSet.getSetById(db, req.params.setId);
+        assertSetBelongsToCourse(existing, courseId);
+        if (existing.isPrivate === true && existing.authorId !== req.user.userId) {
+            return res.status(404).json({ success: false, message: 'Flashcard set not found' });
+        }
+        const cardExists = (existing.cards || []).some(card => card.cardId === req.params.cardId);
+        if (!cardExists) return res.status(404).json({ success: false, message: 'Card not found' });
+
+        const result = await StudentFlashcardFavorite.setFavorite(db, {
+            studentId: req.user.userId,
+            setId: req.params.setId,
+            courseId,
+            cardId: req.params.cardId,
+            favorited
+        });
+        const cardIds = (result && Array.isArray(result.cardIds)) ? result.cardIds : [];
+        return res.json({ success: true, data: { cardIds } });
+    } catch (error) {
+        if (error.status === 404) return res.status(404).json({ success: false, message: error.message });
+        console.error('Error saving starred flashcard:', error);
+        return res.status(500).json({ success: false, message: 'Unable to save star' });
     }
 });
 

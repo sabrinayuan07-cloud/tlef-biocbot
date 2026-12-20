@@ -266,6 +266,107 @@ test.describe('student flashcard sets (#696)', () => {
         await expect(page.locator('#class-set-progress-left')).toHaveText('1');
     });
 
+    /**
+     * Mocks the favorites endpoints for set1 (#784). Returns the PUT
+     * payloads the page sends, in order.
+     * @param {import('@playwright/test').Page} page
+     * @param {string[]} [savedCardIds]
+     */
+    async function mockFavorites(page, savedCardIds = []) {
+        /** @type {{ cardId: string, favorited: boolean }[]} */
+        const puts = [];
+        const starred = new Set(savedCardIds);
+        await page.route('**/api/student-flashcard-sets/student/set1/favorites?**', async route => {
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { cardIds: [...starred] } }) });
+        });
+        await page.route(/\/api\/student-flashcard-sets\/student\/set1\/cards\/([^/]+)\/favorite$/, async route => {
+            const cardId = /cards\/([^/]+)\/favorite/.exec(route.request().url())[1];
+            const { favorited } = route.request().postDataJSON();
+            puts.push({ cardId, favorited });
+            if (favorited) starred.add(cardId); else starred.delete(cardId);
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { cardIds: [...starred] } }) });
+        });
+        return puts;
+    }
+
+    test('Class Sets stars (#784): the star sits after read-aloud, toggles, and reflects saved stars per card', async ({ page }) => {
+        await mockMasterySet(page);
+        const puts = await mockFavorites(page, ['card2']);
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'Class Sets' }).click();
+        await page.locator('.sfs-set-card').first().click();
+        await expect(page.getByText('Card one front')).toBeVisible();
+
+        // Order in the card's top-right row: read-aloud, then star.
+        const ids = await page.locator('#class-set-study .sfs-card-top-actions [role="button"]').evaluateAll(els => els.map(el => el.id));
+        expect(ids).toEqual(['class-set-speak-btn', 'class-set-star-btn']);
+
+        const star = page.getByRole('button', { name: 'Star this card' });
+        await expect(star).toHaveAttribute('aria-pressed', 'false');
+        await star.click();
+        await expect(star).toHaveAttribute('aria-pressed', 'true');
+        await expect(star).toHaveClass(/is-starred/);
+
+        // Card two was starred in an earlier session.
+        await page.getByRole('button', { name: 'Next card' }).click();
+        await expect(page.getByText('Card two front')).toBeVisible();
+        await expect(star).toHaveAttribute('aria-pressed', 'true');
+
+        // Keyboard: Enter unstars it without flipping the card.
+        await star.focus();
+        await page.keyboard.press('Enter');
+        await expect(star).toHaveAttribute('aria-pressed', 'false');
+        await expect(page.locator('#class-set-flip-card')).not.toHaveClass(/is-flipped/);
+
+        expect(puts).toEqual([
+            { cardId: 'card1', favorited: true },
+            { cardId: 'card2', favorited: false }
+        ]);
+    });
+
+    test('Class Sets stars (#784): "Starred cards only" narrows study to the starred cards', async ({ page }) => {
+        await mockMasterySet(page);
+        await mockFavorites(page, ['card1', 'card3']);
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'Class Sets' }).click();
+        await page.locator('.sfs-set-card').first().click();
+        await expect(page.locator('#class-set-progress')).toHaveText('1/3');
+        await expect(page.getByRole('button', { name: 'Star this card' })).toHaveAttribute('aria-pressed', 'true');
+
+        await page.getByRole('button', { name: 'Settings' }).click();
+        const starredOnly = page.getByRole('menuitemcheckbox', { name: 'Starred cards only' });
+        await expect(starredOnly).toHaveAttribute('aria-checked', 'false');
+        await starredOnly.click();
+
+        await expect(page.locator('#class-set-progress')).toHaveText('1/2');
+        await expect(page.getByText('Card one front')).toBeVisible();
+        await page.getByRole('button', { name: 'Next card' }).click();
+        await expect(page.getByText('Card three front')).toBeVisible();
+        await expect(page.locator('#class-set-progress')).toHaveText('2/2');
+
+        await page.getByRole('button', { name: 'Settings' }).click();
+        await expect(starredOnly).toHaveAttribute('aria-checked', 'true');
+        await starredOnly.click();
+        await expect(page.locator('#class-set-progress')).toHaveText('1/3');
+    });
+
+    test('Class Sets stars (#784): "Starred cards only" with nothing starred explains instead of emptying the deck', async ({ page }) => {
+        await mockMasterySet(page);
+        await mockFavorites(page);
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'Class Sets' }).click();
+        await page.locator('.sfs-set-card').first().click();
+        await expect(page.locator('#class-set-progress')).toHaveText('1/3');
+
+        await page.getByRole('button', { name: 'Settings' }).click();
+        await page.getByRole('menuitemcheckbox', { name: 'Starred cards only' }).click();
+        await expect(page.locator('.notification')).toContainText('Star a card first');
+        await expect(page.locator('#class-set-progress')).toHaveText('1/3');
+    });
+
     test('My Sets: create a set spanning multiple units', async ({ page }) => {
         await page.route('**/api/student-flashcard-sets/student/mine?**', async route => {
             await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) });
@@ -556,6 +657,58 @@ test.describe('student flashcard sets (#696)', () => {
         await expect(page.getByText('Front A')).toBeVisible();
         await page.locator('#my-set-practice-flip-card').click();
         await expect(page.getByText('Back A')).toBeVisible();
+    });
+
+    test('My Sets stars (#784): edit, read-aloud, star in that order, and starring your own card saves', async ({ page }) => {
+        await page.route('**/api/student-flashcard-sets/student/mine?**', async route => {
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) });
+        });
+        await page.route('**/api/courses/' + COURSE_ID, async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ success: true, data: { lectures: [{ name: 'Unit 1', displayName: 'Unit 1', isPublished: true }] } })
+            });
+        });
+        await page.route('**/api/student-flashcard-sets/student', async route => {
+            if (route.request().method() !== 'POST') return route.continue();
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    success: true,
+                    message: 'Flashcard set created',
+                    data: {
+                        setId: 'set1', title: 'Practice Set',
+                        cards: [{ cardId: 'c1', front: 'Front A', back: 'Back A', visible: true, hiddenByAuthor: false }]
+                    }
+                })
+            });
+        });
+        await page.route('**/api/student-flashcard-sets/student/set1/mastery?**', async route => {
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: {} }) });
+        });
+        const puts = await mockFavorites(page);
+
+        await page.goto('/student/flashcards');
+        await page.getByRole('tab', { name: 'My Sets' }).click();
+        await page.getByRole('button', { name: '+ New set' }).click();
+        await page.locator('#my-set-title').fill('Practice Set');
+        await page.locator('#my-set-unit-dropdown-toggle').click();
+        await page.locator('.my-set-unit-picker input[value="Unit 1"]').check();
+        await page.locator('.my-set-card-row .my-set-card-front').fill('Front A');
+        await page.locator('.my-set-card-row .my-set-card-back').fill('Back A');
+        await page.getByRole('button', { name: 'Create and practice' }).click();
+        await expect(page.getByText('Front A')).toBeVisible();
+
+        const ids = await page.locator('#my-set-practice .sfs-card-top-actions [role="button"]').evaluateAll(els => els.map(el => el.id));
+        expect(ids).toEqual(['my-set-practice-edit-btn', 'my-set-practice-speak-btn', 'my-set-practice-star-btn']);
+
+        const star = page.locator('#my-set-practice-star-btn');
+        await expect(star).toHaveAccessibleName('Star this card');
+        await star.click();
+        await expect(star).toHaveAttribute('aria-pressed', 'true');
+        expect(puts).toEqual([{ cardId: 'c1', favorited: true }]);
     });
 
     test('My Sets: "+ New set" is hidden while editing, and Cancel confirms before discarding unsaved changes', async ({ page }) => {

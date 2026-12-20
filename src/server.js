@@ -16,6 +16,7 @@ const { ensureIndexes: ensureChatSurveyResponseIndexes } = require('./models/Cha
 const { ensureIndexes: ensureFlashcardIndexes } = require('./models/FlashcardDeck');
 const { ensureIndexes: ensureStudentFlashcardSetIndexes } = require('./models/StudentFlashcardSet');
 const { ensureIndexes: ensureStudentFlashcardMasteryIndexes } = require('./models/StudentFlashcardMastery');
+const { ensureIndexes: ensureStudentFlashcardFavoriteIndexes } = require('./models/StudentFlashcardFavorite');
 const { ensureIndexes: ensureTopicDashboardTimeIndexes } = require('./models/TopicDashboardTime');
 const { ensureIndexes: ensureChatSessionStartIndexes } = require('./models/ChatSessionStart');
 const { ensureIndexes: ensureProviderMigrationIndexes } = require('./services/providerMigrationService');
@@ -818,6 +819,7 @@ async function startServer() {
         await ensureFlashcardIndexes(db);
         await ensureStudentFlashcardSetIndexes(db);
         await ensureStudentFlashcardMasteryIndexes(db);
+        await ensureStudentFlashcardFavoriteIndexes(db);
         await ensureTopicDashboardTimeIndexes(db);
         await ensureChatSessionStartIndexes(db);
         await ensureProviderMigrationIndexes(db);

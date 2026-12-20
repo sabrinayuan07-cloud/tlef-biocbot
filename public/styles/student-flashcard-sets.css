@@ -977,7 +977,8 @@
 }
 
 .sfs-edit-icon,
-.sfs-speak-icon {
+.sfs-speak-icon,
+.sfs-star-icon {
     display: inline-flex;
     color: var(--bb-steel, #2c455d);
     cursor: pointer;
@@ -995,6 +996,36 @@
 .sfs-speak-icon:hover svg path,
 .sfs-speak-icon:focus-visible svg path {
     fill: currentColor;
+}
+
+/* Starred card (#784): outline when off, filled amber when on. The fill
+   and stroke both darken so the filled star still reads as "on" without
+   relying on fill colour alone. */
+.sfs-star-icon svg polygon {
+    transition: fill 120ms ease;
+}
+
+.sfs-star-icon:hover svg polygon,
+.sfs-star-icon:focus-visible svg polygon {
+    fill: currentColor;
+    fill-opacity: 0.25;
+}
+
+.sfs-star-icon.is-starred {
+    color: #8a5a00;
+}
+
+.sfs-star-icon.is-starred svg polygon,
+.sfs-star-icon.is-starred:hover svg polygon,
+.sfs-star-icon.is-starred:focus-visible svg polygon {
+    fill: #f2b01e;
+    fill-opacity: 1;
+}
+
+/* Checkmark on the "Starred cards only" settings item while it's on. */
+.sfs-settings-menu-item[role="menuitemcheckbox"][aria-checked="true"]::after {
+    content: " \2713";
+    font-weight: 700;
 }
 
 /* Close button shown only while a practice view is in fullscreen - the

@@ -22,6 +22,9 @@
     let cardMastery = {}; // cardId -> 'known' | 'learning', seeded from the server and updated as the student marks cards (#785)
     let markingCard = false; // guards against double-firing while a mark request is in flight
     let practiceModeEnabled = false; // Practice-mode toggle next to Shuffle - off by default, ArrowLeft/Right are plain navigation until it's on (#785)
+    let favoriteCardIds = new Set(); // cards this student has starred in the open set (#784)
+    let starredOnly = false; // "Starred cards only" settings item (#784)
+    let savingFavorite = false;
 
     /** Escapes quotes too (not just the textContent->innerHTML trick's
      * &, <, >) since callers also interpolate this into double-quoted HTML
@@ -84,6 +87,10 @@
             closeSettingsMenu();
             openRestartConfirmModal();
         });
+        document.getElementById('class-set-starred-only').addEventListener('click', () => {
+            closeSettingsMenu();
+            toggleStarredOnly();
+        });
         document.getElementById('class-set-view-progress').addEventListener('click', (event) => {
             event.stopPropagation();
             toggleProgressMenu();
@@ -132,6 +139,21 @@
                 event.preventDefault();
                 event.stopPropagation();
                 speakCurrentCard();
+            }
+        });
+
+        // Unlike read-aloud, focus is kept here after a click/keypress:
+        // aria-pressed changes, and a keyboard user should hear that.
+        const starBtn = document.getElementById('class-set-star-btn');
+        starBtn.addEventListener('click', (event) => {
+            event.stopPropagation();
+            toggleFavorite();
+        });
+        starBtn.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                event.stopPropagation();
+                toggleFavorite();
             }
         });
 
@@ -299,8 +321,12 @@
             document.getElementById('class-set-know-it').style.display = 'none';
             document.getElementById('class-set-progress-wrap').style.display = 'none';
             document.getElementById('class-set-flash').classList.remove('show');
+            favoriteCardIds = new Set();
+            starredOnly = false;
+            updateStarredOnlyMenuItem();
             renderCurrentCard();
             loadMastery();
+            loadFavorites();
         } catch (error) {
             console.error('Error opening class set:', error);
             showNotification(error.message || 'Unable to open this set', 'error');
@@ -406,7 +432,7 @@
      * round narrowed down to - existing marks are kept, only the position
      * resets, same as the mid-session "Restart flashcards" settings item. */
     function restartWholeSetFromComplete() {
-        currentCards = allCards.slice();
+        currentCards = baseDeck();
         originalCardOrder = currentCards.slice();
         shuffleEnabled = false;
         currentIndex = 0;
@@ -440,6 +466,99 @@
         // Read-aloud only ever reads the term, so it has nothing to do once
         // the card is flipped to its definition side.
         document.getElementById('class-set-speak-btn').style.display = flipped ? 'none' : '';
+        renderStarButton(card);
+    }
+
+    // ---------- Starred cards (#784) ----------
+
+    /** Loaded after the first card is showing, like loadMastery, so a slow
+     * request never delays entering study. */
+    async function loadFavorites() {
+        const setId = currentSetId;
+        try {
+            const courseId = getCurrentCourseId();
+            const response = await fetch(`/api/student-flashcard-sets/student/${encodeURIComponent(setId)}/favorites?courseId=${encodeURIComponent(courseId)}`, { credentials: 'include' });
+            const result = await response.json();
+            if (result.success && setId === currentSetId) {
+                favoriteCardIds = new Set((result.data && result.data.cardIds) || []);
+                renderStarButton(currentCards[currentIndex]);
+            }
+        } catch (error) {
+            console.error('Error loading starred flashcards:', error);
+        }
+    }
+
+    function renderStarButton(card) {
+        const starBtn = document.getElementById('class-set-star-btn');
+        if (!card || !card.cardId) {
+            starBtn.style.display = 'none';
+            return;
+        }
+        const starred = favoriteCardIds.has(card.cardId);
+        starBtn.style.display = '';
+        starBtn.classList.toggle('is-starred', starred);
+        starBtn.setAttribute('aria-pressed', String(starred));
+        starBtn.title = starred ? 'Unstar this card' : 'Star this card';
+    }
+
+    async function toggleFavorite() {
+        const card = currentCards[currentIndex];
+        if (!card || !card.cardId || savingFavorite) return;
+
+        const favorited = !favoriteCardIds.has(card.cardId);
+        savingFavorite = true;
+        try {
+            const courseId = getCurrentCourseId();
+            const response = await fetch(`/api/student-flashcard-sets/student/${encodeURIComponent(currentSetId)}/cards/${encodeURIComponent(card.cardId)}/favorite`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ courseId, favorited })
+            });
+            const result = await response.json();
+            if (!result.success) throw new Error(result.message || 'Unable to save star');
+
+            if (favorited) favoriteCardIds.add(card.cardId);
+            else favoriteCardIds.delete(card.cardId);
+            renderStarButton(currentCards[currentIndex]);
+        } catch (error) {
+            console.error('Error saving starred flashcard:', error);
+            showNotification(error.message || 'Unable to save star', 'error');
+        } finally {
+            savingFavorite = false;
+        }
+    }
+
+    /** Every card, or only the starred ones while "Starred cards only" is on. */
+    function baseDeck() {
+        return starredOnly ? allCards.filter(card => favoriteCardIds.has(card.cardId)) : allCards.slice();
+    }
+
+    function updateStarredOnlyMenuItem() {
+        document.getElementById('class-set-starred-only').setAttribute('aria-checked', String(starredOnly));
+    }
+
+    /** Narrows study to the starred cards (or back to the whole set). A card
+     * unstarred mid-round stays in that round; it drops out next time the
+     * deck is rebuilt (restart, or toggling this again). */
+    function toggleStarredOnly() {
+        if (!starredOnly && !allCards.some(card => favoriteCardIds.has(card.cardId))) {
+            showNotification('Star a card first to study only your starred cards.', 'info');
+            return;
+        }
+        starredOnly = !starredOnly;
+        updateStarredOnlyMenuItem();
+        currentCards = baseDeck();
+        originalCardOrder = currentCards.slice();
+        shuffleEnabled = false;
+        document.getElementById('class-set-shuffle').setAttribute('aria-pressed', 'false');
+        currentIndex = 0;
+        flipped = false;
+        hasFlippedOnce = false;
+        document.getElementById('class-set-complete').style.display = 'none';
+        document.getElementById('class-set-study').style.display = '';
+        renderCurrentCard();
+        showShuffleToast(starredOnly ? 'Starred cards only' : 'All cards');
     }
 
     function flipCard() {
